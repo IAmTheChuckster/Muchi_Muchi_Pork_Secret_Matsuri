@@ -32,17 +32,17 @@ I did all the testing and planning.
   - The lard shot only fires while B is held. Letting go ends it straight away, with an empty or a full meter, and whatever is left in the lard meter is kept.
   - Power-up and bomb pickups count twice.
   - Small enemies no longer drop the extra medal every 40th kill; that drop is a power-up like the other drops.
-- **Warning screen.** Shows a disclaimer that this is an unofficial project, `HAVE FUN!!!` (red) and `2026/11/14 IBERICO SECRETO` (centred).
+- **Warning screen.** Shows a disclaimer that this is an unofficial project, `HAVE FUN!!!` (red) and `2026/11/19 IBERICO SECRETO` (centred).
 - **Title screen.** `SALE BY AMI` is replaced with `NOT FOR SALE`.
 ## Patching the game
-You need your own **mmpork.zip** (MAME set, 2007/ 4/17 MASTER VER.) with the original u4 (CRC `d06cfa42`), u2, u23 and u24, and your own **Muchi Muchi Pork! Xbox 360 Games-on-Demand package** as a `.zip` or `.7z` (any file name) holding `D51AAA66751AC42DD8A0` and the `D51AAA66751AC42DD8A0.data` folder: the ARRANGE+ FEVER counter digits are cut from it when you patch, so nothing of the 360 game is in this repository. Both patchers check the input and give identical files: `iberico_u4` (CRC `7673bc4b`), the complete romset `mmporkibc.zip` (u2, u23, u24, iberico_u4) and `Muchi Muchi Pork! Iberico Secreto.mra` for MiSTer.
+You need your own **mmpork.zip** (MAME set, 2007/ 4/17 MASTER VER.) with the original u4 (CRC `d06cfa42`), u2, u23 and u24, and your own **Muchi Muchi Pork! Xbox 360 Games-on-Demand package** as a `.zip` or `.7z` (any file name) holding `D51AAA66751AC42DD8A0` and the `D51AAA66751AC42DD8A0.data` folder: the ARRANGE+ FEVER counter digits are cut from it when you patch, so nothing of the 360 game is in this repository. Both patchers check the input and give identical files: `iberico_u4` (CRC `4f6f9231`), the complete romset `mmporkibc.zip` (u2, u23, u24, iberico_u4) and `Muchi Muchi Pork! Iberico Secreto.mra` for MiSTer.
 
 ### Web patcher
 1. Open the [web patcher](https://iamthechuckster.github.io/Muchi_Muchi_Pork_Iberico_Secreto/).
-2. Load your `mmpork.zip` (or the loose u4 file). Everything runs in your browser; nothing is uploaded.
+2. Load your `mmpork.zip`. Everything runs in your browser; nothing is uploaded.
 3. Load your 360 GOD package (`.zip` or `.7z`) in step 2. A zip takes a second; a 7z takes about half a minute, as it has to be unpacked up to the digits.
 4. Check that the files are shown as OK and the patched u4 matches.
-5. Download what you need: **mmporkibc.zip** (complete romset), **Muchi Muchi Pork! Iberico Secreto.mra**, **iberico_u4.zip** or **iberico_u4**.
+5. Download **mmporkibc.zip** (complete romset) and **Muchi Muchi Pork! Iberico Secreto.mra**. For a real board, take `iberico_u4` out of `mmporkibc.zip` (or use the Python script).
 
 ### Python script
 Needs Python 3 only (no extra packages). Download `patch.py` from this repository, then run:

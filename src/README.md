@@ -17,9 +17,9 @@ python3 build.py mmpork.zip mmpork_patched.zip --god 435A07DE.zip
 python3 update_patchers.py mmpork.zip mmpork_patched.zip
 ```
 
-`mmpork.zip` must hold the original `u4` (CRC `d06cfa42`). Build 77 gives `u4` CRC `7673bc4b`; the patchers save it as `iberico_u4`.
+`mmpork.zip` must hold the original `u4` (CRC `d06cfa42`). Build 78 gives `u4` CRC `4f6f9231`; the patchers save it as `iberico_u4`.
 
-The FEVER counter digits sit at u4 0x1F3800, right after the 14 KB code area (16,320 bytes: the 10 digits and a glow image per digit, all in 24 px wide rows, as the blitter upload width must be a multiple of 8). The game draws them by appending, just before each frame's blitter list is closed (literal 0C062748), for each digit an upload of its glow (VRAM x 392) and an additive draw of it, then an upload of the digit to a scratch slot in the gap between the two framebuffers (VRAM x 368, y 136 + 24 per slot) and a tinted draw of it.
+The FEVER counter digits sit at u4 0x1F3800, right after the 14 KB code area (16,320 bytes: the 10 digits and a glow image per digit, all in 24 px wide rows, as the blitter upload width must be a multiple of 8). The game draws them by appending, just before each frame's blitter list is closed (literal 0C062748), draws of the digits' glows (additive) and then of the digits (tinted). The 10 digits and 10 glows are kept in an unused corner of VRAM (digits at x 7000, glows at x 7024, from y 3856); all are uploaded when the counter appears, then one per frame in turn.
 
 ## Run a MAME test
 

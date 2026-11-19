@@ -80,7 +80,7 @@ def warn_src():
     for t, c in zip(lines, colors):
         b = t.encode('ascii').ljust(28, b'\0')
         out += '  .long ' + ', '.join('0x%08x' % int.from_bytes(b[i:i + 4], 'big') for i in range(0, 28, 4)) + ', 0x%08x\n' % c
-    for name, text in (('datestr', '2026/11/14 IBERICO SECRETO'), ('verstr', ''), ('nfsstr', 'NOT FOR SALE')):
+    for name, text in (('datestr', '2026/11/19 IBERICO SECRETO'), ('verstr', ''), ('nfsstr', 'NOT FOR SALE')):
         b = text.encode('ascii') + b'\0'
         b = b.ljust((len(b) + 3) // 4 * 4, b'\0')
         out += name + ':\n  .long ' + ', '.join('0x%08x' % int.from_bytes(b[i:i + 4], 'big') for i in range(0, len(b), 4)) + '\n'
@@ -137,8 +137,10 @@ def patch_sites(ram):
 # ---- FEVER counter (build 66): the 360 version's digits, cut from the user's GOD package at patch time ----
 GLYPH_OFF = god_glyphs.GLYPH_FILE_OFF   # glyph pixels in the u4 (big-endian view); not shipped, written by the patchers
 GLYPH_ADDR = 0x80000000 | GLYPH_OFF
-FN_VX, FN_VY = 368, 136         # VRAM scratch: 5 slots, 24 px apart downwards, in the 64 px gap between the two
-                                # framebuffers (x 352-415): the game keeps no graphics there and never draws from it
+FN_VX, FN_VBASE = 7000, 3856    # VRAM cache: digit d at (7000, 3856 + 16d), its glow at (7024, 3856 + 22d). A clean
+                                # survey over 60,000 frames of ARRANGE+ found x 5888-8191, y 3840-4095 never uploaded
+                                # to, drawn from or drawn onto. (The framebuffer gap used before is drawn onto by
+                                # sprites at the screen edges, which spoiled cached digits.)
 FN_XC, FN_YC = 277, 38          # counter in the framebuffer: centre y 42 from the top (under the 1P lives icon, which
                                 # ends at y 31); left-aligned, first digit at x 3 (FN_YC - 5 slots * 14 / 2), so the
                                 # 3 px glow reaches the screen's left edge
@@ -743,6 +745,7 @@ fn_on:
   mov.l r12,@-r15
   mov.l r13,@-r15
   mov.l r14,@-r15
+  sts.l pr,@-r15
   mov.l FN_CNT,r0
   mov.l @r0,r13
 ; r10 = tint: orange below 10000, gold at 10000 and in Fever
@@ -780,6 +783,44 @@ fn_tint:
   sub r0,r14
   mov.l FN_LPTR,r0
   mov.l @r0,r8
+; uploads (build 78): the 10 digits and 10 glows have fixed VRAM slots (FN_VX, FN_VBASE). All 20 are
+; uploaded when the counter starts being drawn (first frame, or after 8+ vblanks without it), otherwise one
+; image per frame in turn, so a slot that was ever overwritten is repaired within 20 frames. Re-uploading every
+; digit and glow every frame left the blitter too much work in busy Fever frames: the MiSTer core showed
+; unfinished frames (raw VRAM) for several seconds.
+  mov.l FN_VBL,r0
+  mov.l @r0,r0
+  mov.l FN_LAST,r1
+  mov.l @r1,r2
+  mov.l r0,@r1
+  sub r2,r0
+  mov #8,r1
+  cmp/hs r1,r0
+  bf fn_roll
+  mov #0,r3
+fn_all:
+  bsr upimg
+  nop
+  add #1,r3
+  mov r3,r0
+  cmp/eq #20,r0
+  bf fn_all
+  bra fn_upd
+  nop
+fn_roll:
+  mov.l FN_RI,r1
+  mov.l @r1,r3
+  mov #20,r0
+  cmp/hs r0,r3
+  bf fn_rio
+  mov #0,r3
+fn_rio:
+  bsr upimg
+  nop
+  add #1,r3
+  mov.l FN_RI,r1
+  mov.l r3,@r1
+fn_upd:
 ; two passes over the digits, r7 = 0: all the glows, r7 = 1: all the digits on top (a glow reaches 3 px past
 ; its digit, so drawing glow+digit per digit would let the next glow brighten the previous digit's edge)
   mov.l r13,@-r15
@@ -816,51 +857,15 @@ fn_dd:
 fn_draw:
   mov.l FN_BIT31,r0
   or r0,r10
-; r4 = VRAM y of this slot (x is FN_VX)
-  mov r11,r0
-  mov #24,r1
-  mulu.w r0,r1
-  sts macl,r4
-  mov.l FN_VY,r0
-  add r0,r4
   tst r7,r7
   bf fn_dgt
-; build 74: gold glow first. Upload this digit's glow image (24 x GLOW_H) to the second scratch slot
-; (x FN_GX, same y) and draw it additively (s + d) 3 px up and left of the digit; the digit is drawn over it
-  mov.l FN_UP,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov #0,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.l FN_9999,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.w r0,@r8
-  add #2,r8
-  mov.l FN_GX,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.w r4,@r8
-  add #2,r8
-  mov #23,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.l FN_GHM1,r0
-  mov.w r0,@r8
-  add #2,r8
-  mova FN_GLOW,r0
-  mov r2,r3
-  shll2 r3
-  mov.l @(r0,r3),r5
-  mov.l FN_GN,r0
-  mov r0,r6
-fn_gcp:
-  mov.w @r5+,r0
-  mov.w r0,@r8
-  dt r6
-  bf/s fn_gcp
-  add #2,r8
+; glow of digit r2, from VRAM (FN_GX, FN_VBASE + d * 22), drawn additively (s + d) 3 px up and left of the digit
+  mov r2,r0
+  mov #22,r1
+  mulu.w r0,r1
+  sts macl,r4
+  mov.l FN_VBASE,r0
+  add r0,r4
   mov.l FN_GATTR,r0
   mov.w r0,@r8
   add #2,r8
@@ -896,45 +901,13 @@ fn_gcp:
   bra fn_next
   nop
 fn_dgt:
-; upload: 2000 0000 9999 9999 x y w-1 h-1 pixels
-  mov.l FN_UP,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov #0,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.l FN_9999,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.w r0,@r8
-  add #2,r8
-  mov.l FN_VX,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.w r4,@r8
-  add #2,r8
-; upload width = the stride (24, a multiple of 8 like the game's own uploads); the draw below uses the real w
-  mov.w @(6,r12),r0
-  add #-1,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov.w @(2,r12),r0
-  add #-1,r0
-  mov.w r0,@r8
-  add #2,r8
-  mov r2,r0
-  shll2 r0
-  add #8,r0
-  mov.l @(r0,r12),r5
-  mov.w @(4,r12),r0
-  mov r0,r6
-fn_cp:
-  mov.w @r5+,r0
-  mov.w r0,@r8
-  dt r6
-  bf/s fn_cp
-  add #2,r8
-; draw: 1100 (transparent, no blend) 0000 srcx srcy dstx dsty w-1 h-1 tint_r tint_gb
+; digit r2, from VRAM (FN_VX, FN_VBASE + d * 16): 1100 (transparent, no blend) 0000 srcx srcy dstx dsty w-1 h-1
+; tint_r tint_gb
+  mov r2,r4
+  shll2 r4
+  shll2 r4
+  mov.l FN_VBASE,r0
+  add r0,r4
   mov.l FN_DRAW,r0
   mov.w r0,@r8
   add #2,r8
@@ -968,7 +941,7 @@ fn_cp:
 fn_next:
   mov.w @(2,r12),r0
   add r0,r14
-; build 75: leading zeros are skipped without moving along, so the number is left-aligned
+; leading zeros are skipped without moving along, so the number is left-aligned
 fn_skip:
   add #1,r11
   mov r11,r0
@@ -988,6 +961,7 @@ fn_fin:
   mov.l r8,@r0
   mov.l FN_END,r1
   mov.l r1,@r8
+  lds.l @r15+,pr
   mov.l @r15+,r14
   mov.l @r15+,r13
   mov.l @r15+,r12
@@ -1003,6 +977,8 @@ FN_CNT: .long 0x0C04F834
 FN_FEV: .long 0x0C04F838
 FN_VBL: .long 0x0C002310
 FN_STAMP: .long 0x0C04F9F4
+FN_LAST: .long 0x0C04F9F0
+FN_RI: .long 0x0C04F9EC
 FN_ORGX: .long 0x0C482010
 FN_ORGY: .long 0x0C4B77B0
 FN_LPTR: .long 0x0C53EE08
@@ -1017,20 +993,67 @@ FN_10K: .long 10000
 FN_XC: .long XCV
 FN_YC: .long YCV
 FN_VX: .long VXV
-FN_VY: .long VYV
-FN_UP: .long 0x2000
-FN_9999: .long 0x9999
+FN_VBASE: .long VBV
 FN_DRAW: .long 0x1100
 FN_GX: .long GXV
 FN_GWM1: .long GWV
 FN_GHM1: .long GHV
-FN_GN: .long GNV
 FN_GATTR: .long 0x1300
 FN_8080: .long 0x8080
   .align 4
-FN_GLOW: GLOWTABLE
 fn_sizes:
 SIZETABLE
+
+; upimg: append an upload of image r3 (0-9: digit, 10-19: glow) to its VRAM slot at r8 (advanced).
+; Upload: 2000 0000 9999 9999 x y w-1 h-1 pixels (always 24 px wide). Keeps r2-r4, r7-r14.
+upimg:
+  mova UI_TAB,r0
+  mov r3,r1
+  shll2 r1
+  mov r1,r6
+  add r1,r1
+  add r6,r1
+  add r0,r1
+  mov.l UI_UP,r0
+  mov.w r0,@r8
+  add #2,r8
+  mov #0,r0
+  mov.w r0,@r8
+  add #2,r8
+  mov.l UI_9999,r0
+  mov.w r0,@r8
+  add #2,r8
+  mov.w r0,@r8
+  add #2,r8
+  mov.w @(4,r1),r0
+  mov.w r0,@r8
+  add #2,r8
+  mov.w @(6,r1),r0
+  mov.w r0,@r8
+  add #2,r8
+  mov #23,r0
+  mov.w r0,@r8
+  add #2,r8
+  mov.w @(8,r1),r0
+  mov.w r0,@r8
+  add #2,r8
+  mov.l @r1,r5
+  mov.w @(10,r1),r0
+  mov r0,r6
+ui_cp:
+  mov.w @r5+,r0
+  mov.w r0,@r8
+  dt r6
+  bf/s ui_cp
+  add #2,r8
+  rts
+  nop
+  .align 4
+UI_UP: .long 0x2000
+UI_9999: .long 0x9999
+; per image: ROM address of its pixels, then VRAM x, y, height - 1, pixel count
+UI_TAB:
+IMGTABLE
 
 ; ---------- ARRANGE HUD (every gameplay frame, ARRANGE+ only): runs arrfx, tells fevnum the gameplay HUD ran,
 ; and keeps the text cells under the FEVER counter blank (column 35 rows 0-7, column 34 rows 0-13) ----------
@@ -2717,12 +2740,18 @@ def main():
     for w, h, off in god_glyphs.GLYPH_LAYOUT:
         st = god_glyphs.GLYPH_STRIDE
         sizes += f'  .word {w}, {h}, {st * h}, {st}' + chr(10) + '  .long ' + ', '.join('0x%08x' % (GLYPH_ADDR + off + d * st * h * 2) for d in range(10)) + chr(10)
+    st, (w0, h0, _) = god_glyphs.GLYPH_STRIDE, god_glyphs.GLYPH_LAYOUT[0]
+    gh = god_glyphs.GLOW_H
+    imgtab = ''
+    for d in range(10):     # digits: x FN_VX, 16 px apart
+        imgtab += f'  .long 0x{GLYPH_ADDR + d * st * h0 * 2:08x}' + chr(10) + f'  .word {FN_VX}, {FN_VBASE + d * 16}, {h0 - 1}, {st * h0}' + chr(10)
+    for d in range(10):     # glows: x FN_VX + 24, 22 px apart
+        imgtab += f'  .long 0x{GLYPH_ADDR + god_glyphs.GLOW_OFF + d * st * gh * 2:08x}' + chr(10) + f'  .word {FN_VX + 24}, {FN_VBASE + d * 22}, {gh - 1}, {st * gh}' + chr(10)
+    assert h0 <= 16 and gh <= 22 and FN_VBASE + 9 * 22 + gh <= 4096 and FN_VX % 8 == 0
     body = (body.replace('TINTOR', tint(FN_TINT_ORANGE)).replace('TINTGD', tint(FN_TINT_GOLD))
-            .replace('XCV', str(FN_XC)).replace('YCV', str(FN_YC)).replace('VXV', str(FN_VX)).replace('VYV', str(FN_VY))
-            .replace('SIZETABLE', sizes)
-            .replace('GLOWTABLE', '.long ' + ', '.join('0x%08x' % (GLYPH_ADDR + god_glyphs.GLOW_OFF + d * god_glyphs.GLYPH_STRIDE * god_glyphs.GLOW_H * 2) for d in range(10)))
-            .replace('GXV', str(FN_VX + 24)).replace('GWV', str(god_glyphs.GLOW_W - 1)).replace('GHV', str(god_glyphs.GLOW_H - 1))
-            .replace('GNV', str(god_glyphs.GLYPH_STRIDE * god_glyphs.GLOW_H)))
+            .replace('XCV', str(FN_XC)).replace('YCV', str(FN_YC)).replace('VXV', str(FN_VX)).replace('VBV', str(FN_VBASE))
+            .replace('SIZETABLE', sizes).replace('IMGTABLE', imgtab)
+            .replace('GXV', str(FN_VX + 24)).replace('GWV', str(god_glyphs.GLOW_W - 1)).replace('GHV', str(god_glyphs.GLOW_H - 1)))
     stub = '''romstub:
 ; boot entry (0x1C4 points here, in ROM): copy the whole patch into RAM and continue there, so none of it runs
 ; out of the program ROM during play

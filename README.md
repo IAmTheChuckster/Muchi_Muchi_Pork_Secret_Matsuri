@@ -69,6 +69,9 @@ It may even work on a PCB but do so on your own risk.
 - [Claude](https://claude.ai) (Anthropic)  reverse engineering and patcher code
 - Tested on the CV1k core for the MiSTer FPGA by [Raki](https://www.patreon.com/c/ikamusume/posts)
 
+## AI Usage
+Get a tissue
+
 ## Disclaimer
 
 This repository contains a fan-made patch for research and technical analysis. The repository does not intentionally distribute the original game ROM, executable, or game assets. Users must obtain their own copy of the original game. This project is unofficial and is not affiliated with, endorsed by, or authorized by CAVE. All rights to the original game and its associated intellectual property remain with their respective rights holders. No license to third-party copyrighted material is granted by this repository.

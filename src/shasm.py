@@ -25,6 +25,7 @@ class Asm:
         labels = {}
         for pass_ in (1, 2):
             pc = 0
+            slot = False        # the instruction sits in the delay slot of a branch
             out = bytearray()
             for kind, x in lines:
                 if kind == 'label':
@@ -49,6 +50,9 @@ class Asm:
                         out += struct.pack('>H', v & 0xffff)
                     pc = len(out); continue
                 w = self.enc(op, args, self.base + pc, labels, pass_)
+                # there, a PC-relative load counts from the branch's target and fetches the wrong constant
+                assert not (slot and (w >> 12 in (0x9, 0xD) or w >> 8 == 0xC7)), ('PC-relative load in a delay slot', x)
+                slot = op in ('bra', 'bsr', 'jmp', 'jsr', 'rts', 'rte', 'braf', 'bsrf', 'bt/s', 'bf/s')
                 out += struct.pack('>H', w)
                 pc = len(out)
             if pass_ == 2:
@@ -111,6 +115,8 @@ class Asm:
             if m and re.fullmatch(r'r\d+', s): return 0x2000 | (int(m.group(1)) << 8) | (R(s) << 4)
             m = re.fullmatch(r'@\((\d+),r(\d+)\)', d)
             if m and R(s) == 0 and int(m.group(1)) < 16: return 0x8000 | (int(m.group(2)) << 4) | int(m.group(1))
+            m = re.fullmatch(r'@\(r0,r(\d+)\)', d)
+            if m: return 0x0004 | (int(m.group(1)) << 8) | (R(s) << 4)
             raise ValueError('mov.b form ' + a)
         if op in ('mov.l', 'mov.w'):
             sz = op[-1]
@@ -139,7 +145,10 @@ class Asm:
             m = re.fullmatch(r'@\((\d+),r(\d+)\)', d)
             if m:
                 disp, rn = int(m.group(1)), int(m.group(2))
-                assert sz == 'l' and disp % 4 == 0 and disp < 64
+                if sz == 'w':
+                    assert R(s) == 0 and disp % 2 == 0 and disp < 32
+                    return 0x8100 | (rn << 4) | (disp // 2)
+                assert disp % 4 == 0 and disp < 64
                 return 0x1000 | (rn << 8) | (R(s) << 4) | (disp // 4)
             m = re.fullmatch(r'@\(r0,r(\d+)\)', d)
             if m:
@@ -160,7 +169,7 @@ class Asm:
         if op == 'jmp': return 0x402B | (int(args[0][2:]) << 8)
         two = {'add': 0x300C, 'shad': 0x400C, 'sub': 0x3008, 'cmp/eq': 0x3000, 'cmp/hs': 0x3002, 'cmp/ge': 0x3003,
                'cmp/hi': 0x3006, 'cmp/gt': 0x3007, 'tst': 0x2008, 'or': 0x200B, 'and': 0x2009,
-               'mulu.w': 0x200E, 'extu.w': 0x600D, 'extu.b': 0x600C, 'neg': 0x600B}
+               'mulu.w': 0x200E, 'extu.w': 0x600D, 'exts.w': 0x600F, 'exts.b': 0x600E, 'extu.b': 0x600C, 'neg': 0x600B}
         if op == 'add' and args[0].startswith('#'):
             v = int(args[0][1:], 0); assert -128 <= v <= 127
             return 0x7000 | (n(1) << 8) | (v & 0xff)

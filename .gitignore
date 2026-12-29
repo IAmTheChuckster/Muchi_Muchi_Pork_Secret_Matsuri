@@ -9,3 +9,5 @@ u24
 *.bin
 __pycache__/
 roms/
+Xenia/
+work/

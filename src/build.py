@@ -1,7 +1,7 @@
 """Build the patched Muchi Muchi Pork u4 (Smoked Bacon).
 
 Usage:
-    python3 build.py ORIGINAL_mmpork.zip OUT.zip [RAM_DUMP.bin] --god GOD_PACKAGE(.zip|.7z)
+    python3 build.py ORIGINAL_mmpork.zip OUT.zip [RAM_DUMP.bin] --god GOD_PACKAGE(.zip|.7z) --pink pinkswts.zip
 
 ORIGINAL_mmpork.zip must contain the original u4 (CRC d06cfa42). OUT.zip is the same set with u4 replaced.
 RAM_DUMP.bin is optional: a dump of main RAM 0C000000-0C1FFFFF taken after boot (from MAME). When given,
@@ -10,10 +10,10 @@ boot either way, and skips any site that does not match.
 
 No ROM or RAM data is stored in this repository.
 """
-import sys, os, struct, re, zipfile, zlib
+import sys, os, struct, re, zipfile, zlib, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from shasm import Asm
-import god_glyphs
+import god_glyphs, pink_sweets, boss_port
 
 _args = sys.argv[1:]
 GOD = None
@@ -21,10 +21,23 @@ if '--god' in _args:
     i = _args.index('--god')
     GOD = _args[i + 1]
     del _args[i:i + 2]
+PINK = None
+if '--pink' in _args:       # Pink Sweets (pinkswts.zip): the MATSURI bosses
+    i = _args.index('--pink')
+    PINK = _args[i + 1]
+    del _args[i:i + 2]
 ORIG_ZIP = _args[0] if _args else None
 OUT_ZIP = _args[1] if len(_args) > 1 else None
 RAM_DUMP = _args[2] if len(_args) > 2 else None
 
+BUILD_DATE = datetime.date.today().strftime('%Y/%m/%d')   # warning screen date: the system date (YYYY/MM/DD) at build time
+def next_build():
+    # the number update_patchers.py will give this build: the one in index.html plus 1
+    import re
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'index.html'), encoding='utf8') as f:
+        return int(re.search(r'build (\d+)', f.read()).group(1)) + 1
+FOOTER = '%s SECRET MATSURI B%d' % (BUILD_DATE, next_build())     # warning screen bottom line; update_patchers.py reads both back
+assert len(FOOTER) <= 30, 'the warning screen is 30 characters wide'
 ROM_OFF = 0x1F0000            # blank (0xFF) area in the program ROM where the patch is stored
 ROM_ADDR = 0x80000000 | ROM_OFF   # its address as seen by the CPU
 RUN_BASE = 0x0C04C000         # the patch runs from RAM here (unused by the game; 0C04F800+ is the patch's own RAM)
@@ -36,6 +49,8 @@ MAIN = 0x0C0603D0             # game main, original target of boot literal at 0x
 ANY = -1
 # (update routine at slot+4, timer field, sub-state byte offset, mode,
 #  rules[(part # slot+0x0C, sub-state, frames, [parts whose health (slot+0x44) is summed])])
+# mode 2: a Pink Sweets boss: timer field and phase are in its private record, and the timer stays at 0.0 (it finishes
+# its attack first); part -2 = parts 0 to 2.
 # mode 0: remaining = frames - timer field.  mode 1: remaining = frames - game frames since the rule first matched.
 ENEMIES = [
     (0x0C0ADF20, 0x98, 0xB4, 0, [(0, ANY, 3600, [13])]),                                   # stage 1 midboss
@@ -80,7 +95,7 @@ def warn_src():
     for t, c in zip(lines, colors):
         b = t.encode('ascii').ljust(28, b'\0')
         out += '  .long ' + ', '.join('0x%08x' % int.from_bytes(b[i:i + 4], 'big') for i in range(0, 28, 4)) + ', 0x%08x\n' % c
-    for name, text in (('datestr', '2026/11/19 IBERICO SECRETO'), ('verstr', ''), ('nfsstr', 'NOT FOR SALE')):
+    for name, text in (('datestr', FOOTER), ('verstr', ''), ('nfsstr', 'NOT FOR SALE')):
         b = text.encode('ascii') + b'\0'
         b = b.ljust((len(b) + 3) // 4 * 4, b'\0')
         out += name + ':\n  .long ' + ', '.join('0x%08x' % int.from_bytes(b[i:i + 4], 'big') for i in range(0, len(b), 4)) + '\n'
@@ -108,7 +123,7 @@ def patch_sites(ram):
         (0x0C070184, 0x0C077BD0, 'modelabel'),   # in-game mode name (column 37) -> nothing (timer moved there)
         (0x0C067AA8, 0x0C0E09A4, 'warntable'),   # warning screen: 12-line text table -> CAVE OWNS!!!
         (0x0C067AB4, 0x0C0DF658, 'datestr'),     # warning screen: date string -> the whole bottom line
-        (0x0C0679D4, 0xD836E605, '0xD836E602'),  #   bottom line starts at column 2 (was 5): 26 chars centred in 30
+        (0x0C0679D4, 0xD836E605, '0x%08X' % (0xD836E600 + (30 - len(FOOTER)) // 2)),  #   bottom line's first column (was 5): centred in 30
         (0x0C067AC4, 0x0C0E0B24, 'verstr'),      # warning screen: MASTER VER. -> empty (the whole line is in datestr)
         (0x0C0679D4, 0xD836E605, '0xD836E604'),  #   (old entry, never applies: the entry above already changed this long)
         (0x0C067A20, 0xD428E610, '0xD428E60F'),
@@ -125,10 +140,50 @@ def patch_sites(ram):
         (0x0C078304, 0x20088949, '0x402B6073'),  #   jmp @r0 / mov r7,r0 (delay: r0 = buttons)
         (0x0C0783AC, 0x00090009, 'bombhook'),    #   literal in unreachable padding after rts
         (0x0C074598, 0x0C07DDF0, 'hithook'),     # ARRANGE+: player-hit call (tail jump) -> a hit in Fever ends Fever instead
+        (0x0C06F51C, 0x0C07CF40, 'shlayer'),     # drawing of the players -> the shield first
+        (0x0C060D30, 0x0C051764, 'vwait'),       # end of a frame: the wait for the next screen refresh -> two of them during a rose
         (0x0C0748FC, 0x0C07DDF0, 'hithook'),     #   second player-hit call
         (0x0C062748, 0x0C0616D0, 'fevnum'),      # list close: call before padding -> FEVER counter (build 66)
+        (0x0C086DC0, 0x55817A01, '0xD5027A01'),  # bullet loop: the bullet's routine is called through bguard
+        (0x0C086DCC, 0x00090009, 'bguard'),      #   literal in unreachable padding
+        (0x0C0D49C4, 0x0C087280, 'dir63'),       # needles (bullet kind 4): picture by direction, wrapped to a full circle
+        (0x0C0DA004, 0x4C5C0C7C, '0x4C5C0C64'),  # laser kinds 10 and 14: the loader fetched hit picture 45, their code draws 46 (a white square)
+        (0x0C0DA008, 0x7C6C0C7C, '0x7C6C0C64'),
+        (0x0C0DA068, 0x00090009, '0xAFFBE423'),  #   in padding: flash 35, then on to 'hit picture 46'
+        (0x0C095CA4, 0x0C097090, 'noskip'),       # regular boss's end card and dialogue: a held button skips it -> not in MATSURI
+        (0x0C0966B4, 0xE578D518, '0xE578D218'),  # finish strip: its own button check -> mov.l @(0C096718),r2
+        (0x0C0966B8, 0xE3009726, '0x420B0009'),  #   jsr @r2 / nop
+        (0x0C0966BC, 0xE4F0D217, '0x20088915'),  #   tst r0,r0 / bt 0C0966EC (goes on)
+        (0x0C0966C0, 0xE000E601, '0xE078A15F'),  #   mov #120,r0 / bra 0C096984 (skipped)
+        (0x0C0966C4, 0x095E2998, '0x08070009'),  #   mul.l r0,r8
+        (0x0C096718, 0x0C510B28, 'noskip'),
         (0x0C0D7528, 0x0C4EAC3C, '0x0C04F888'),  # revenge-bullet routine 0C0D74E0: its "mode == Manpuku" test reads our flag    #   literal in padding after the literal pool  #   second part starts at row 15 (was 16)
     ]
+    # MATSURI bosses (Pink Sweets), code at BOSS['org']: enemy type 55, picture type 2E, stage command FF0B
+    L = lambda v: '0x%08X' % v
+    sites += [
+        (0x0C069ADC, 0x0800064B, '0x%08X' % (0x08000000 + pink_sweets.FIRST_SHEET + pink_sweets.SHEET_COUNT - 1)),   # highest picture sheet: 64B -> the last one added
+        (0x0C06BF88, 0xE2FFE154, '0xE2FFE155'),   # highest enemy type: 54 -> 55 (three checks)
+        (0x0C070878, 0x7A01E354, '0x7A01E355'),
+        (0x0C081A78, 0xE3543136, '0xE3553136'),
+        (0x0C06BFB8, 0xE2FFE12D, '0xE2FFE12E'),       # highest picture type: 2D -> 2E (four checks)
+        (0x0C070914, 0x7A01E42D, '0x7A01E42E'),
+        (0x0C07FBB4, 0xE32D3236, '0xE32E3236'),
+        (0x0C07FC14, 0xE22D3626, '0xE22E3626'),
+        (0x0C0E2204, 0x0C0771A0, L(BOSS['bosswait'])),        # stage command FF0B (wait for the boss): MATSURI goes on to our ending
+        (0x0C0957C4, 0x0C076CA0, L(BOSS['cardmus'])),         # end card of a boss: no music fade when a Pink Sweets boss follows
+        # hit flash of a scaled enemy: its scale comes through the picture's own scale pointer (+24), as in the normal drawing, and is
+        # never below 1/8. The game reads it from the enemy's record (+60), which the Pink Sweets bosses don't use: whatever was left
+        # there made a flash of random size, drawn over the pictures in video memory
+        (0x0C0820EC, 0x1F01AF93, '0x1F015189'),
+        (0x0C0820F0, 0x51380009, '0x6112E020'),
+        (0x0C0820F4, 0x00090009, '0x31028900'),
+        (0x0C0820F8, 0x00090009, '0x6103AF8D'),
+        (0x0C0820FC, 0x00090009, '0x00090009'),
+    ]
+    # the bosses' voices: how long each sound number keeps its channel
+    was = {0xB6: 0x0000013A, 0xB7: 0x0000018A, 0xB8: 0x0000018A, 0xB9: 0x00000188, 0xBA: 0x0000013A, 0xBB: 0x0000018A, 0xBD: 0x0000018A, 0x14: 0x00000B6A, 0x28: 0x0000017C, 0x29: 0x00000364, 0x2E: 0x0000023E, 0x30: 0x0000022C, 0x32: 0x00000228, 0x39: 0x00000098, 0x49: 0x000007EA, 0x50: 0x00000302, 0x51: 0x0000030C, 0x52: 0x00000324, 0x53: 0x0000025E, 0x62: 0x0000077A, 0x63: 0x000000E2, 0x65: 0x00000146, 0x69: 0x000001D0, 0x6A: 0x000003E2, 0xBC: 0x0000018A, 0xBF: 0x0000023A, 0xC1: 0x00000266, 0xC3: 0x000002D0, 0xC4: 0x00000302, 0xC5: 0x00000336, 0x00: 0xFFFFFFF8, 0x01: 0x0000062E, 0x03: 0x00000282, 0xDF: 0x000000E6, 0xE0: 0xFFFFFFF8, 0xF7: 0xFFFFFFF8, 0xF8: 0xFFFFFFF8, 0xF9: 0xFFFFFFF8}
+    sites += [(0x0C0DEC04 + 4 * here, was[here], L(ms)) for _, here, ms, _ in pink_sweets.VOICES]
     if ram is not None:
         for a, old, _ in sites:
             assert rd(a) == old, hex(a)
@@ -141,13 +196,12 @@ FN_VX, FN_VBASE = 7000, 3856    # VRAM cache: digit d at (7000, 3856 + 16d), its
                                 # survey over 60,000 frames of ARRANGE+ found x 5888-8191, y 3840-4095 never uploaded
                                 # to, drawn from or drawn onto. (The framebuffer gap used before is drawn onto by
                                 # sprites at the screen edges, which spoiled cached digits.)
-FN_XC, FN_YC = 277, 38          # counter in the framebuffer: centre y 42 from the top (under the 1P lives icon, which
-                                # ends at y 31); left-aligned, first digit at x 3 (FN_YC - 5 slots * 14 / 2), so the
-                                # 3 px glow reaches the screen's left edge
+FN_XC, FN_YC = 290, 201         # counter in the framebuffer: top right, where the credit text was (centre y 29 from the top);
+                                # right-aligned, five digits from x 166 to 235 (FN_YC - 5 slots * 14 / 2)
 FN_TINT_ORANGE = (0xC0, 0x68, 0x20)   # blitter tint (0x80 = unchanged)
 FN_TINT_GOLD = (0xA0, 0x98, 0x58)
 MENU_COL = 23   # top line of the menu (text-layer column; game draws the mode name at column 20, row 11)
-MENU_ROW = 9
+MENU_ROW = 7    # first column: the longest line, arrow included, is 17 of the screen's 30
 ARROW = 0x3E
 SRC = r'''
 ; ---------- patcher: runs once after boot unpacks the program ----------
@@ -162,6 +216,27 @@ pclr:
   dt r2
   bf/s pclr
   add #4,r1
+; the MATSURI bosses' memory (their records and the mode flag): cleared too, then the resident part of their
+; code copied from the ROM, which puts the first boss in place
+  mov.l LP_BREC,r1
+  mov.w LP_BRECN,r2
+pclr2:
+  mov.l r0,@r1
+  dt r2
+  bf/s pclr2
+  add #4,r1
+  mov.l LP_BSRC,r1
+  mov.l LP_BDST,r2
+  mov.l LP_BLEN,r3
+pcpy:
+  mov.l @r1+,r0
+  mov.l r0,@r2
+  dt r3
+  bf/s pcpy
+  add #4,r2
+  mov.l LP_LOAD,r0
+  jsr @r0
+  mov #0,r4
   mov.l LP_SITES,r4
 ploop:
   mov.l @r4+,r1
@@ -180,9 +255,15 @@ pdone:
   nop
   .align 4
 LP_SITES: .long sites
+LP_BREC: .long BOSSRAM
+LP_BSRC: .long BLOBSRC
+LP_BDST: .long BLOBDST
+LP_BLEN: .long BLOBLONGS
+LP_LOAD: .long BLOBLOAD
 LP_MAIN: .long 0x0C0603D0
 LP_RAM: .long 0x0C04F800
 LP_RAMN: .word 512
+LP_BRECN: .word BOSSRAMN
   .align 4
 
 ; ---------- unlock: title screen hook, marks both hidden modes as unlocked (as if the codes were entered) ----------
@@ -201,7 +282,7 @@ LU_MANP: .long 0x0C4EAC40
 LU_ORIG: .long 0x0C061070
 
 ; ---------- menu: replaces the title's hold-Up/Down mode check (jumped to from 0C06CF06, only reached with credits) ----------
-; selection 0 = ARCADE, 1 = HARAHARA, 2 = MANPUKU; Up/Down presses (edge byte 0C481F3C) move the arrow
+; selection 0 = ARCADE, 1 = HARAHARA, 2 = V1.01+, 3 = MATSURI, 4 = MATSURI ARRANGE; Up/Down presses (edge byte 0C481F3C) move the arrow
 menu:
   mov.l LM_SEL,r1
   mov.l @r1,r3
@@ -231,12 +312,14 @@ m_nodn:
   mov.l LM_DRAIN0,r6
   mov.l LM_MED0,r7
   mov r3,r0
+  cmp/eq #2,r0
+  bt m_isv
   cmp/eq #3,r0
   bt m_isv
   cmp/eq #4,r0
   bf m_notv
 m_isv:
-; V1.01+ and ARRANGE (which starts as V1.01+)
+; V1.01+, and ARRANGE and MATSURI, which both start as V1.01+
   mov #1,r2
   mov.l LM_DRAIN2,r6
   mov.l LM_MED2,r7
@@ -253,6 +336,13 @@ m_notv:
   cmp/eq #4,r0
   movt r2
   mov.l LM_ARR,r0
+  mov.l r2,@r0
+; Pink Sweets bosses flag (next to the bosses' records) = selection 3 or 4: ARRANGE has them too; the selection itself is
+; cleared once play begins
+  mov #2,r0
+  cmp/gt r0,r3
+  movt r2
+  mov.l LM_MATS,r0
   mov.l r2,@r0
   mov.l LM_DLIT1,r0
   mov.l r6,@r0
@@ -278,7 +368,9 @@ m_clr:
   mov.l @r1,r0
   cmp/eq #1,r0
   bt m_hara
-  cmp/eq #2,r0
+; MANPUKU is off the menu (build 80): 5 is never selected, so m_manp is kept but not reached
+; MATSURI (3) starts the Arcade game with the V1.01+ flag; its own flag adds the Pink Sweets bosses
+  cmp/eq #5,r0
   bt m_manp
   mov.l LM_ARCADE,r0
   jmp @r0
@@ -307,12 +399,60 @@ LM_DLIT2: .long 0x0C078818
 drain2: .long 0x0A0E0C00, 0x10160707, 0x50000000, 0x01020102
 LM_MLIT: .long 0x0C080B30
 LM_ARR: .long 0x0C04F830
+LM_MATS: .long MATSFLAG
 LM_FST: .long 0x0C04F834
 LM_MED0: .long 0x0C0E3110
 LM_MED2: .long nomedal
 nomedal: .long 0x00000000, 0x00000000
 
-; ---------- menudraw: replaces the title's mode-name draw (0C077BD0); draws the 3-line menu with an arrow ----------
+; ---------- noskip: "is a button held?" (0C097090), asked by the end card of a regular boss and by the finish strip. With the
+; Pink Sweets bosses (MATSURI, MATSURI ARRANGE) the answer is always no: the sequence plays through ----------
+noskip:
+  mov.l NS_MATS,r1
+  mov.l @r1,r0
+  tst r0,r0
+  bf ns_no
+  mov.l NS_ORIG,r0
+  jmp @r0
+  nop
+ns_no:
+  rts
+  mov #0,r0
+  .align 4
+NS_MATS: .long MATSFLAG
+NS_ORIG: .long 0x0C097090
+
+; ---------- bguard: the bullet loop's call of a bullet's routine (r4 = bullet, 0C086DC0). A routine outside the bullet
+; code (0C0Dxxxx) would crash the game: such a bullet is removed instead ----------
+bguard:
+  mov.l @(4,r4),r5
+  mov r5,r0
+  shlr16 r0
+  mov.w BG_HI,r1
+  cmp/eq r1,r0
+  bf bg_off
+  jmp @r5
+  nop
+bg_off:
+  mov #0,r0
+  rts
+  mov.l r0,@r4
+BG_HI: .word 0x0C0D
+  .align 4
+
+; ---------- dir63: kind 4 needles turn into their long form (r4 = bullet, 0C0D496E). The game works out the picture
+; (@20) from the direction without wrapping it; Pink Sweets fires past a full circle, which read past the 64 pictures:
+; garbage on the screen and a bad hit box address (a crash on the real hardware) ----------
+dir63:
+  mov.l @(20,r4),r0
+  mov.l D63_SET,r1
+  .word 0xC93F          ; and #63,r0
+  jmp @r1
+  mov.l r0,@(20,r4)
+  .align 4
+D63_SET: .long 0x0C087280
+
+; ---------- menudraw: replaces the title's mode-name draw (0C077BD0); draws the 5-line menu with an arrow ----------
 menudraw:
   mov.l LD_SEL,r1
   mov.l @r1,r3
@@ -339,7 +479,7 @@ d_noarrow:
   mov.l r0,@(4,r2)
   mov r2,r6
   add #8,r6
-  mov #8,r1
+  mov #16,r1
 d_ch:
   mov.b @r5+,r0
   or r7,r0
@@ -366,7 +506,7 @@ LD_CELL: .long CELL_TOP
 LD_COLOR: .long 0x80800000
 LD_WHITE: .long 0x80808000
 LD_DIRTY: .long DIRTY_BOTTOM
-MENU_TXT: .long 0x41524341, 0x44452020, 0x48415241, 0x48415241, 0x4D414E50, 0x554B5520, 0x56312E30, 0x312B2020, 0x41525241, 0x4E47452B
+MENU_TXT: .long 0x41524341, 0x44452020, 0x20202020, 0x20202020, 0x48415241, 0x48415241, 0x20202020, 0x20202020, 0x56312E30, 0x312B2020, 0x20202020, 0x20202020, 0x4D415453, 0x55524920, 0x20202020, 0x20202020, 0x4D415453, 0x55524920, 0x41525241, 0x4E474520
 
 ; ---------- V1.01: lard pickup (jumped to from 0C09082A; r1 = meter, r12 = meter address) ----------
 lardadd:
@@ -622,6 +762,332 @@ modelabel:
   rts
   nop
 
+; ---------- the Pink Sweets bosses' dialogue window: portrait and two lines of text while a line is heard ----------
+; As in Pink Sweets: fades in, waits a second, scrolls the text to its end, stays until the voice ends, fades out.
+; The text is picture strips 12 pixels high; 115 pixels of them show. State: value of the line, step (0 closed, 1 fade in,
+; 2 wait, 3 scroll, 4 fade out), brightness, wait, scroll, the line's row in the table
+talk:
+  mov.l TK_W,r1
+  mov.l @(4,r1),r2
+  mov #0,r7
+  tst r2,r2
+  bt tk1
+  mov #0x38,r0
+  .word 0x0207          ; mul.l r0,r2
+  sts macl,r3
+  mov.l TK_CH,r0
+  add r0,r3
+  mov.l @r3,r0
+  tst r0,r0
+  bt tk1
+  mov.l @r1,r0
+  extu.b r0,r0
+  mov.l @(4,r3),r3
+  cmp/eq r0,r3
+  bf tk1
+  mov #1,r7
+tk1:
+  mov.l TK_S,r6
+  mov.l @r1,r1
+  mov.l @(4,r6),r0
+  tst r7,r7
+  bf tk2
+  tst r0,r0
+  bt tk_ret
+  mov #4,r0
+  bra tk_step
+  mov.l r0,@(4,r6)
+tk_ret:
+  rts
+  nop
+tk2:
+  tst r0,r0
+  bt tk_open
+  cmp/eq #4,r0
+  bt tk_open
+  mov.l @r6,r2
+  cmp/eq r1,r2
+  bt tk_step
+tk_open:
+  extu.b r1,r2
+  mov.l TK_T,r3
+  mov #TALKROWS,r0
+tk_f:
+  mov.w @r3,r5
+  cmp/eq r2,r5
+  bt tk_got
+  dt r0
+  bf/s tk_f
+  add #12,r3
+  rts
+  nop
+; not before its picture is loaded: when a boss arrives, picture memory is still full of the last one's
+tk_got:
+  mov.l r1,@-r15
+  mov.l r3,@-r15
+  mov.l r6,@-r15
+  sts.l pr,@-r15
+  mov.b @(4,r3),r0
+  extu.b r0,r0
+  add r0,r0
+  mov.l TK_L,r1
+  mov.w @(r0,r1),r0
+  mov.l TK_ONE,r4
+  mov.w r0,@r4
+  mov.l TK_HAVE,r0
+  jsr @r0
+  nop
+  lds.l @r15+,pr
+  mov.l @r15+,r6
+  mov.l @r15+,r3
+  mov.l @r15+,r1
+  tst r0,r0
+  bf tk_ok
+  rts
+  nop
+tk_ok:
+  mov.l r1,@r6
+  mov.l r3,@(20,r6)
+  mov #0,r1
+  mov.l r1,@(8,r6)
+  mov.l r1,@(12,r6)
+  mov.l r1,@(16,r6)
+  mov #1,r0
+  mov.l r0,@(4,r6)
+tk_step:
+  mov.l @(4,r6),r0
+  cmp/eq #1,r0
+  bf tk4
+  mov.l @(8,r6),r1
+  add #32,r1
+  mov.w TK_E0,r2
+  cmp/hs r2,r1
+  bf tk3
+  mov.w TK_FF,r1
+  mov #2,r2
+  mov.l r2,@(4,r6)
+tk3:
+  bra tk_draw
+  mov.l r1,@(8,r6)
+tk4:
+  cmp/eq #2,r0
+  bf tk5
+  mov.l @(12,r6),r1
+  add #1,r1
+  mov.l r1,@(12,r6)
+  mov #60,r2
+  cmp/hs r2,r1
+  bf tk_draw
+  mov #3,r2
+  bra tk_draw
+  mov.l r2,@(4,r6)
+tk5:
+  cmp/eq #3,r0
+  bf tk6
+  mov.l @(16,r6),r1
+  mov.w TK_E0,r2
+  cmp/hs r2,r1
+  bt tk_draw
+  add #1,r1
+  bra tk_draw
+  mov.l r1,@(16,r6)
+tk6:
+  mov.l @(8,r6),r1
+  mov #33,r2
+  cmp/hs r2,r1
+  bt tk7
+  mov #0,r1
+  rts
+  mov.l r1,@(4,r6)
+tk7:
+  add #-32,r1
+  mov.l r1,@(8,r6)
+tk_draw:
+  mov #1,r0
+  rts
+  mov.l r0,@(24,r6)
+; the drawing itself, at the end of the frame's drawing list (from `fevnum`): once per step
+talkdraw:
+  mov.l TK_S,r6
+  mov.l @(24,r6),r0
+  tst r0,r0
+  bt td_ret
+  mov #0,r0
+  mov.l r0,@(24,r6)
+  mov.l r8,@-r15
+  mov.l r9,@-r15
+  mov.l r10,@-r15
+  mov.l r11,@-r15
+  sts.l pr,@-r15
+  mov r6,r8
+; the drawing origin (right) is left at some layer's: the frame's own for these three
+  mov.l TK_OR,r1
+  mov.w @r1,r0
+  mov.l r0,@-r15
+  mov.l TK_OY,r2
+  mov.l @r2,r2
+  mov.w r2,@r1
+; r11: how it's mixed with what is behind (0: not)
+  mov.l @(8,r8),r0
+  mov #0,r11
+  mov.w TK_FF,r1
+  cmp/eq r1,r0
+  bt td1
+  mov r0,r11
+  shll8 r11
+  add r0,r11
+  mov.l TK_MIX,r1
+  add r1,r11
+td1:
+  mov.l @(20,r8),r9
+  mov.l TK_P,r10
+  mov.b @(4,r9),r0
+  mov.w TK_W0,r1
+  add r1,r0
+  mov.w r0,@r10
+  mov.w @(2,r9),r0
+  mov.w r0,@(2,r10)
+  mov.w TK_W2,r0
+  mov.w r0,@(4,r10)
+  mov.w TK_W3,r0
+  mov.w r0,@(6,r10)
+  mov #0,r0
+  mov.w r0,@(8,r10)
+  mov.l TK_X1,r7
+  mov.l TK_Y1,r3
+  mov.l TK_C1,r2
+  bsr td_one
+  nop
+  mov.l TK_X2,r7
+  bsr td_strip
+  add #4,r9
+  mov.l TK_X1,r7
+  bsr td_strip
+  add #4,r9
+  mov.l @r15+,r0
+  mov.l TK_OR,r1
+  mov.w r0,@r1
+  lds.l @r15+,pr
+  mov.l @r15+,r11
+  mov.l @r15+,r10
+  mov.l @r15+,r9
+  rts
+  mov.l @r15+,r8
+td_ret:
+  rts
+  nop
+; one strip: r9 = sheet, length - 1, place (up, right); r7 = height on the screen
+td_strip:
+  mov r9,r3
+  mov.b @r3+,r4         ; sheet
+  mov.b @r3+,r1
+  extu.b r1,r1
+  mov.b @r3+,r5
+  extu.b r5,r5          ; up
+  mov.b @r3,r6
+  extu.b r6,r6          ; right
+  mov #114,r2
+  cmp/hi r2,r1
+  bf td3
+  sub r2,r1             ; how far it can scroll
+  mov.l @(16,r8),r0
+  cmp/hi r1,r0
+  bf td2
+  mov r1,r0
+td2:
+  add r0,r6
+  mov r2,r1
+td3:
+; flags: the cut-out reaches into the next 32 pixels
+  mov.w TK_F0,r3
+  add r3,r4
+  mov r5,r0
+  .word 0xc91f          ; and #31,r0
+  tst r0,r0
+  bt td4
+  add #11,r0
+  mov #31,r2
+  cmp/hi r2,r0
+  bf td4
+  mov.w TK_F1,r3
+  add r3,r4
+td4:
+  mov r6,r0
+  .word 0xc91f          ; and #31,r0
+  tst r0,r0
+  bt td5
+  add r1,r0
+  mov #31,r2
+  cmp/hi r2,r0
+  bf td5
+  mov.w TK_F2,r3
+  add r3,r4
+td5:
+  mov.w r4,@r10
+  mov r5,r0
+  shll8 r0
+  add r6,r0
+  mov.w r0,@(2,r10)
+  mov.w TK_W4,r0
+  mov.w r0,@(4,r10)
+  mov #11,r0
+  shll8 r0
+  add r1,r0
+  mov.w r0,@(6,r10)
+  mov.l TK_Y2,r3
+  mov.l TK_C2,r2
+; the picture at r10: r7 up, r3 right, r2 colour
+td_one:
+  sts.l pr,@-r15
+  add #-12,r15
+  mov.l r3,@r15
+  mov.l r2,@(4,r15)
+  mov #0,r0
+  mov.l r0,@(8,r15)
+  mov r10,r4
+  mov.l TK_L,r5
+  mov.l TK_D,r0
+  jsr @r0
+  mov r11,r6
+  add #12,r15
+  lds.l @r15+,pr
+  rts
+  nop
+TK_E0: .word 0xe0
+TK_FF: .word 0xff
+TK_W0: .word 0x1000
+TK_W2: .word 0xf0f0
+TK_W3: .word 0x1f1f
+TK_W4: .word 0xfac6
+TK_F0: .word 0x1000
+TK_F1: .word 0x800
+TK_F2: .word 0x400
+  .align 4
+TK_W: .long TALKING
+TK_CH: .long 0x0C05F71C
+TK_S: .long tk_state
+TK_T: .long tk_rows
+TK_P: .long tk_pic
+TK_L: .long tk_sheets
+TK_ONE: .long tk_one
+TK_HAVE: .long 0x0C069C60
+tk_one: .word 0, 0
+TK_D: .long 0x0C079AB0
+TK_OR: .long 0x0C4B790E
+TK_OY: .long 0x0C4B77B0
+TK_MIX: .long 0x02040000
+TK_X1: .long 0x1080000
+TK_X2: .long 0x1140000
+TK_Y1: .long 0x3e0000
+TK_Y2: .long 0x880000
+TK_C1: .long 0x808080
+TK_C2: .long 0x80e080
+tk_state: .long 0, 0, 0, 0, 0, 0, 0
+tk_pic: .long 0, 0, 0
+tk_sheets: .word TALKSHEETS
+tk_rows:
+TALKTABLE  .align 4
+
 ; ---------- wrapper: replaces calls to the text-layer redraw ----------
 wrapper:
   mov #0,r0
@@ -672,6 +1138,12 @@ lw_rvs:
   mov.l LW_TIMER,r0
   jsr @r0
   nop
+  mov.l LW_TALK,r0
+  jsr @r0
+  nop
+  mov.l LW_SH,r0
+  jsr @r0
+  nop
   mov.l LW_AHUD,r0
   jsr @r0
   nop
@@ -694,10 +1166,18 @@ lw_idle:
   mov.l LW_TIMER,r0
   jsr @r0
   nop
+  mov.l LW_TALK,r0
+  jsr @r0
+  nop
+  mov.l LW_SH,r0
+  jsr @r0
+  nop
   bra lw_back
   nop
   .align 4
 LW_TIMER: .long timer
+LW_TALK: .long talk
+LW_SH: .long shtick
 LW_AHUD: .long ahud
 LW_SEL: .long 0x0C04F824
 LW_ORIG: .long 0x0C061070
@@ -709,14 +1189,792 @@ LW_P1: .long 0x0C510B28
 LW_CNT: .long 0x0C04F834
 LW_MAX: .long 10000
 
+; ---------- end of a frame: the game waits for the next screen refresh here (r4 = 1). While a rose of the shield is out it
+; waits until two have passed since the last frame: everything runs at half speed, as when the game slows down by itself ----------
+vwait:
+  sts.l pr,@-r15
+  mov.l VW_WAIT,r0
+  jsr @r0
+  nop
+  mov.l VW_G,r1
+  mov.l @r1,r0
+  tst r0,r0
+  bt vw_ok
+  mov.l @(20,r1),r0
+  mov.l @(40,r1),r2
+  or r2,r0
+  tst r0,r0
+  bt vw_ok
+  mov.l VW_VBL,r0
+  mov.l @r0,r0
+  mov.l VW_LAST,r1
+  mov.l @r1,r1
+  sub r1,r0
+  mov #2,r1
+  cmp/hs r1,r0
+  bt vw_ok
+  mov.l VW_WAIT,r0
+  jsr @r0
+  mov #1,r4
+vw_ok:
+  mov.l VW_VBL,r0
+  mov.l @r0,r0
+  mov.l VW_LAST,r1
+  lds.l @r15+,pr
+  rts
+  mov.l r0,@r1
+  .align 4
+VW_WAIT: .long 0x0C051764
+VW_G: .long sh_g
+VW_VBL: .long 0x0C002310
+VW_LAST: .long vw_last
+vw_last: .long 0
+
+; ---------- the shield from Pink Sweets, only while a Pink Sweets boss is being fought (`timer` keeps sh_g going).
+; After 20 steps each player gets a ball in front of the ship: it grows for 127 steps and erases the bullets it
+; touches. The lard button with the full ball leaves a rose 64 pixels ahead for 124 steps: it erases every bullet
+; and damages what it touches. As in the original, but there it only grows while not firing, and the shot sets it off. The pictures are loaded once there's plenty of room and
+; given back with the boss gone. sh_g: on, pictures (0: none, 1-9: asked for, 10: there), draw; per player: steps
+; since the last rose, charge, rose's step, its place ----------
+shtick:
+  mov.l r8,@-r15
+  mov.l r9,@-r15
+  mov.l r10,@-r15
+  mov.l r11,@-r15
+  sts.l pr,@-r15
+  mov.l SH_G,r8
+  mov.l @r8,r0
+  tst r0,r0
+  bf sh_on
+  mov.l @(4,r8),r0
+  tst r0,r0
+  bt sh_clr
+  mov #0,r4
+  mov.l SH_REL,r5
+  mov.l SH_FREE,r0
+  jsr @r0
+  nop
+sh_clr:
+  mov #0,r0
+  mov #13,r1
+  mov r8,r2
+sh_c1:
+  mov.l r0,@r2
+  dt r1
+  bf/s sh_c1
+  add #4,r2
+sh_ret:
+  lds.l @r15+,pr
+  mov.l @r15+,r11
+  mov.l @r15+,r10
+  mov.l @r15+,r9
+  rts
+  mov.l @r15+,r8
+sh_on:
+  add #-1,r0
+  mov.l r0,@r8
+  mov.l @(4,r8),r0
+  cmp/eq #10,r0
+  bt sh_go
+  cmp/eq #9,r0
+  bf sh_ask
+  mov.l SH_LIST,r4
+  mov.l SH_HAVE,r0
+  jsr @r0
+  nop
+  tst r0,r0
+  bt sh_ret
+  mov #10,r0
+  bra sh_ret
+  mov.l r0,@(4,r8)
+sh_ask:
+  mov r0,r9
+  tst r0,r0
+  bf sh_a3
+; not before 24 places are free: a boss picture that finds none stops the game
+  mov.l SH_SLOTS,r1
+  mov.w SH_NONE,r5
+  mov #0,r3
+  mov #32,r2
+sh_a1:
+  mov #8,r4
+  add #8,r1
+sh_a2:
+  mov.w @r1+,r0
+  cmp/eq r5,r0
+  bf sh_a4
+  add #1,r3
+sh_a4:
+  dt r4
+  bf sh_a2
+  add #8,r1
+  dt r2
+  bf sh_a1
+  mov #24,r0
+  cmp/hs r0,r3
+  bf sh_ret
+sh_a3:
+  mov r9,r0
+  add r0,r0
+  mov.l SH_LIST,r1
+  add r0,r1
+  mov.w @r1,r4
+  mov.l SH_LOAD,r0
+  jsr @r0
+  nop
+  tst r0,r0
+  bt sh_ret
+  add #1,r9
+  bra sh_ret
+  mov.l r9,@(4,r8)
+sh_go:
+  mov #1,r0
+  mov.l r0,@(8,r8)
+  mov r8,r11
+  add #12,r11
+  mov.l SH_P1,r10
+  mov #0,r9
+sh_pl:
+  mov.l @r10,r0
+  mov.l SH_ALIVE,r1
+  tst r1,r0
+  bt sh_zero
+  mov.w SH_BTN,r0
+  mov.b @(r0,r10),r0
+  tst #0x20,r0          ; the lard button, just pressed, sets a full one's rose off (with or without lard); shooting doesn't matter
+  bt sh_idle
+  mov.l @(4,r11),r1
+  mov #127,r2
+  cmp/hi r2,r1
+  bf sh_idle
+  mov.l @(8,r11),r0
+  tst r0,r0
+  bf sh_idle
+  mov #1,r0
+  mov.l r0,@(8,r11)
+  mov.l @(28,r10),r0
+  mov.l SH_64,r1
+  add r1,r0
+  mov.l r0,@(12,r11)
+  mov.l @(32,r10),r0
+  mov.l r0,@(16,r11)
+  mov #0x6d,r4          ; the big explosion
+  mov.l SH_SND,r0
+  jsr @r0
+  nop
+sh_zero:
+  mov #0,r0
+  mov.l r0,@r11
+  bra sh_rose
+  mov.l r0,@(4,r11)
+sh_idle:
+  mov.l @r11,r0
+  mov #20,r1
+  cmp/hs r1,r0
+  bt sh_grow
+  add #1,r0
+  mov.l r0,@r11
+  cmp/eq #20,r0
+  bf sh_rose
+sh_grow:
+  mov.l @(4,r11),r0
+  mov #127,r1
+  cmp/hi r1,r0
+  bt sh_full
+  add #1,r0
+  mov.l r0,@(4,r11)
+  cmp/hi r1,r0
+  bf sh_full
+  mov #0x67,r4          ; full: the game's own "bombs full" sound
+  mov.l SH_SND,r0
+  jsr @r0
+  nop
+  mov #127,r1
+  mov.l @(4,r11),r0
+sh_full:
+  mov r0,r6
+  shlr2 r6
+  shlr r6
+  cmp/hi r1,r0
+  mov r6,r4
+  add #16,r4
+  bf/s sh_b1
+  add #8,r6
+  mov #28,r6
+sh_b1:
+  mov.w @(28,r10),r0
+  add r0,r4
+  mov #32,r0
+  mov.w @(r0,r10),r5
+  mov #0,r7
+  bsr sh_erase
+  nop
+sh_rose:
+  mov.l @(8,r11),r0
+  tst r0,r0
+  bt sh_nx
+  add #1,r0
+  mov #125,r1
+  cmp/hs r1,r0
+  bf sh_r1
+  mov #0,r0
+  bra sh_nx
+  mov.l r0,@(8,r11)
+sh_r1:
+  mov.l r0,@(8,r11)
+  tst #1,r0
+  bt sh_r2
+  bsr sh_dmg
+  nop
+sh_r2:
+  mov.w @(12,r11),r0
+  mov r0,r4
+  mov.w @(16,r11),r0
+  mov r0,r5
+  mov #68,r6
+  mov.l SH_HITS,r7
+  bsr sh_erase
+  nop
+sh_nx:
+  mov.w SH_PLEN,r0
+  add r0,r10
+  add #20,r11
+  add #1,r9
+  mov #2,r0
+  cmp/hs r0,r9
+  bf sh_pl
+  bra sh_ret
+  nop
+; erases the bullets within r6 pixels of r4 (up), r5 (right); r7: the shot's extra flags (08000000: tough ones too)
+sh_erase:
+  mov.l r8,@-r15
+  mov.l r9,@-r15
+  mov.l r10,@-r15
+  mov.l r11,@-r15
+  mov.l r12,@-r15
+  sts.l pr,@-r15
+  mov r4,r8
+  mov r5,r9
+  mulu.w r6,r6
+  sts macl,r10
+  mov r7,r11
+  mov.l SH_BEND,r12
+  mov.l @r12,r12
+se_l:
+  mov.l SH_BTOP,r0
+  cmp/hi r0,r12
+  bf se_end
+  add #-4,r12
+  mov.l @r12,r5
+  mov.l @r5,r0
+  mov.l SH_BSOFT,r1
+  tst r1,r0
+  bt se_l
+  mov.w SH_NONE,r1
+  tst r1,r0
+  bt se_s
+  tst r11,r11
+  bt se_l
+se_s:
+  mov #48,r0
+  mov.w @(r0,r5),r1
+  sub r8,r1
+  .word 0x211f          ; muls.w r1,r1
+  sts macl,r2
+  mov #52,r0
+  mov.w @(r0,r5),r1
+  sub r9,r1
+  .word 0x211f
+  sts macl,r1
+  add r2,r1
+  cmp/hs r10,r1
+  bt se_l
+  mov.l SH_BF,r4
+  or r11,r4
+  mov.l SH_BCNT,r1
+  mov.l @r1,r1
+  mov.l r1,@-r15
+  mov.l SH_BKILL,r0
+  jsr @r0
+  nop
+; 10 points for the player (r10 of the caller) if the game counted it and the bullet is really gone: lasers stay.
+; Of linked bullets the first one is erased, the others go a step later
+  mov.l @r15+,r2
+  mov.l SH_BCNT,r1
+  mov.l @r1,r1
+  cmp/eq r1,r2
+  bt se_l
+  mov.l @r12,r5
+se_w:
+  mov.l @r5,r0
+  tst r0,r0
+  bt se_p
+  mov.w SH_LINK,r1
+  tst r1,r0
+  bt se_l
+  mov #120,r0
+  bra se_w
+  mov.l @(r0,r5),r5
+se_p:
+  mov.l @(12,r15),r2
+  mov.w SH_SCORE,r0
+  mov.l @(r0,r2),r1
+  add #10,r1
+  mov.l SH_SMAX,r3
+  cmp/hi r3,r1
+  bt se_l
+  mov.l r1,@(r0,r2)
+  mov.l @(4,r2),r0
+  mov.l SH_SNEW,r1
+  or r1,r0
+  bra se_l
+  mov.l r0,@(4,r2)
+se_end:
+  lds.l @r15+,pr
+  mov.l @r15+,r12
+  mov.l @r15+,r11
+  mov.l @r15+,r10
+  mov.l @r15+,r9
+  rts
+  mov.l @r15+,r8
+  .align 4
+SH_NONE: .word 0x2000
+SH_BTN: .word 0x1f9
+SH_PLEN: .word 0x24c
+SH_SCORE: .word 0x228
+SH_LINK: .word 0x4000
+  .align 4
+SH_G: .long sh_g
+SH_REL: .long sh_rel
+SH_FREE: .long 0x0C06A030
+SH_LIST: .long sh_list
+SH_HAVE: .long 0x0C069C60
+SH_LOAD: .long 0x0C069E00
+SH_SLOTS: .long 0x0C484D80
+SH_P1: .long 0x0C510B28
+SH_ALIVE: .long 0x08000000
+SH_64: .long 0x400000
+SH_HITS: .long 0x08000000
+SH_BEND: .long 0x0C48A180
+SH_BTOP: .long 0x0C4C12E4
+SH_BSOFT: .long 0x00100000
+SH_BF: .long 0x04000000
+SH_BKILL: .long 0x0C087700
+SH_BCNT: .long 0x0C484D14
+SH_SMAX: .long 0xEE6B27F6
+SH_SNEW: .long 0x10000000
+SH_SND: .long 0x0C088CC0
+; the rose of the player r9 (state r11) hits every enemy part it touches: 1 every second step
+sh_dmg:
+  mov.l r8,@-r15
+  mov.l r10,@-r15
+  mov.l r12,@-r15
+  mov.l r13,@-r15
+  sts.l pr,@-r15
+  mov.l SD_END,r12
+  mov.l @r12,r12
+sd_l:
+  mov.l SD_TOP,r0
+  cmp/hi r0,r12
+  bf sd_end
+  add #-8,r12
+  mov.l @(4,r12),r13
+  mov.l @r13,r0
+  mov.l SD_MASK,r1
+  mov r0,r2
+  and r1,r2
+  cmp/eq r1,r2
+  bf sd_l
+  mov.l SD_HARD,r1
+  tst r1,r0
+  bf sd_l
+  mov.l @(32,r13),r8
+  tst r8,r8
+  bt sd_l
+sd_box:
+  mov.l @r8,r7
+  tst r7,r7
+  bt sd_l
+  mov.l SD_HARD,r1
+  tst r1,r7
+  bf sd_nb
+  mov.l SD_LEN,r1
+  and r1,r7
+  mov.l @(28,r13),r6
+  mov.l @(8,r8),r1
+  cmp/pz r6
+  bt sd_1
+  neg r1,r1
+sd_1:
+  mov.l @(44,r13),r2
+  add r2,r1
+  mov.l @(12,r11),r2
+  sub r2,r1
+  cmp/pz r1
+  bt sd_2
+  neg r1,r1
+sd_2:
+  mov.l SD_R,r3
+  add r3,r7
+  cmp/ge r7,r1
+  bt sd_nb
+  mov.l @(12,r8),r1
+  add r6,r6
+  cmp/pz r6
+  bt sd_3
+  neg r1,r1
+sd_3:
+  mov.l @(48,r13),r2
+  add r2,r1
+  mov.l @(16,r11),r2
+  sub r2,r1
+  cmp/pz r1
+  bt sd_4
+  neg r1,r1
+sd_4:
+  mov.l @(4,r8),r7
+  add r3,r7
+  cmp/ge r7,r1
+  bt sd_nb
+  mov r9,r4
+  mov.l @r12,r5
+  mov.l SD_SHOT,r6
+  mov #1,r7
+  mov.l SD_HIT,r0
+  jsr @r0
+  nop
+  bra sd_l
+  nop
+sd_nb:
+  bra sd_box
+  add #16,r8
+sd_end:
+  lds.l @r15+,pr
+  mov.l @r15+,r13
+  mov.l @r15+,r12
+  mov.l @r15+,r10
+  rts
+  mov.l @r15+,r8
+  .align 4
+SD_END: .long 0x0C515334
+SD_TOP: .long 0x0C53EE7C
+SD_MASK: .long 0x40100000
+SD_HARD: .long 0x20000000
+SD_LEN: .long 0x0FFFFFFF
+SD_R: .long 0x390000
+SD_SHOT: .long 0x08000000
+SD_HIT: .long 0x0C082270
+; the drawing, once per step: called in place of the drawing of the players (layer 104), which follows. The ships, their
+; shots and the enemy's bullets are drawn over it
+shlayer:
+  sts.l pr,@-r15
+  bsr shdraw
+  nop
+  lds.l @r15+,pr
+  mov.l SW_PLD,r0
+  jmp @r0
+  nop
+sw_ret0:
+  rts
+  nop
+shdraw:
+  mov.l SW_G,r1
+  mov.l @(8,r1),r0
+  tst r0,r0
+  bt sw_ret0
+  mov #0,r0
+  mov.l r0,@(8,r1)
+  mov.l r8,@-r15
+  mov.l r9,@-r15
+  mov.l r10,@-r15
+  sts.l pr,@-r15
+  mov r1,r8
+  add #12,r8
+  mov.l SW_OR,r1
+  mov.w @r1,r0
+  mov.l r0,@-r15
+  mov.l SW_OY,r2
+  mov.w @r2,r2
+  mov.l SW_SCR,r3       ; ships and bullets scroll sideways
+  mov.w @r3,r3
+  sub r3,r2
+  mov.w r2,@r1
+  mov.l SW_P1,r9
+  mov #2,r10
+sw_pl:
+  mov.l @r8,r0
+  mov #20,r1
+  cmp/hs r1,r0
+  bf sw_rose
+  mov.l @(4,r8),r0
+  tst r0,r0
+  bt sw_rose
+  mov r0,r2
+  shlr2 r2
+  shlr r2               ; growth 0-15, 16: full
+  mov #15,r1
+  cmp/hi r1,r2
+  bf/s sw_b1
+  mov #2,r4
+  mov.l SW_STEP,r2
+  mov.l @r2,r2
+  and r1,r2
+  mov #1,r4
+sw_b1:
+  shlr2 r0
+  shlr r0
+  mov.l @(28,r9),r7
+  add #16,r0
+  .word 0x4028          ; shll16 r0
+  add r0,r7
+  mov.l @(32,r9),r3
+  mov #3,r1
+  and r2,r1
+  shlr2 r2
+  shll8 r2
+  shll2 r2
+  shll2 r2
+  shll2 r2
+  mov #6,r0
+  shad r0,r1
+  add r1,r2
+  mov.w SW_E0,r5
+  mov.w SW_3F,r6
+  mov r4,r0
+  cmp/eq #2,r0
+  bf sw_b2
+  mov.w SW_08,r0        ; the growing ones are 48x48 at most: the meter is between them
+  add r0,r2
+  mov.w SW_E8,r5
+  mov.w SW_2F,r6
+sw_b2:
+  mov.l SW_MB,r0
+  bsr sw_one
+  nop
+sw_rose:
+  mov.l @(8,r8),r0
+  tst r0,r0
+  bt sw_nx
+  add #-1,r0            ; step 0-123 -> frame 0-3, 4-19 seven times, 20-27
+  mov #4,r1
+  cmp/hs r1,r0
+  bf sw_r1
+  mov #116,r1
+  cmp/hs r1,r0
+  bt/s sw_r1
+  add #-96,r0
+  add #92,r0
+  .word 0xc90f          ; and #15,r0
+  add #4,r0
+sw_r1:
+  mov r0,r4
+  shlr2 r4
+  add #3,r4
+  mov #0,r2
+  tst #2,r0
+  bf sw_r2
+  mov.w SW_80,r2
+sw_r2:
+  .word 0xc901          ; and #1,r0
+  mov #7,r1
+  shad r1,r0
+  add r0,r2
+  mov.l @(12,r8),r7
+  mov.l @(16,r8),r3
+  mov.w SW_C0,r5
+  mov.w SW_7F,r6
+  mov.l SW_MR,r0
+  bsr sw_one
+  nop
+sw_nx:
+  mov.w SW_PLEN,r0
+  add r0,r9
+  dt r10
+  bf/s sw_pl
+  add #20,r8
+; the meters: above the bombs, player 1 left, player 2 right
+  mov.l SW_OY,r2
+  mov.w @r2,r2
+  mov.l SW_OR,r1
+  mov.w r2,@r1
+  mov.l SW_G,r8
+  add #12,r8
+  mov.l SW_P1,r9
+  mov.l SW_MX1,r10
+  bsr sw_meter
+  nop
+  mov.w SW_PLEN,r0
+  add r0,r9
+  add #20,r8
+  mov.l SW_MX2,r10
+  bsr sw_meter
+  nop
+  mov.l @r15+,r0
+  mov.l SW_OR,r1
+  mov.w r0,@r1
+  lds.l @r15+,pr
+  mov.l @r15+,r10
+  mov.l @r15+,r9
+  rts
+  mov.l @r15+,r8
+; r8 the player's shield, r9 the player, r10 its left edge. The bar is 80 long: ring 8, 64 that fill up, rose 8
+sw_meter:
+  mov.l @r9,r0
+  mov.l SW_ALIVE,r1
+  tst r1,r0
+  bt sw_ret
+  sts.l pr,@-r15
+  mov.l SW_COL,r1
+  mov.l @(4,r8),r0
+  mov #127,r2
+  cmp/hi r2,r0
+  bf/s sm_part
+  shlr r0
+; full: it flickers between three brightnesses
+  mov.l SW_STEP,r2
+  mov.l @r2,r2
+  mov r2,r0
+  mulu.w r2,r0
+  sts macl,r0
+  shlr r0
+  add r2,r0
+  shlr r0
+  .word 0xc903          ; and #3,r0
+  shll2 r0
+  mov r0,r1
+  mova SW_FLICK,r0
+  mov.l @(r0,r1),r1
+  mov #64,r0
+  bra sm_draw
+  add #8,r0
+sm_part:
+sm_draw:
+  mov.l r1,@-r15
+  add #8,r0             ; r0 = length of the full part
+  mov.l r0,@-r15
+  mov.w SW_FULL,r2
+  mov r0,r6
+  add #-1,r6
+  mov.w SW_700,r1
+  add r1,r6
+  mov #0,r5
+  mov #2,r4
+  mov.l SW_MY,r7
+  mov r10,r3
+  mov.l @(4,r15),r1
+  mov #0,r0
+  bsr sw_tint
+  nop
+  mov.l @r15+,r0
+  mov.l @r15+,r1
+  mov #80,r6
+  sub r0,r6
+  tst r6,r6
+  bt sm_end
+  add #-1,r6
+  mov.w SW_700,r1
+  add r1,r6
+  mov.w SW_EMPTY,r2
+  add r0,r2
+  .word 0x4028          ; shll16 r0
+  mov r0,r3
+  add r10,r3
+  mov #0,r5
+  mov #2,r4
+  mov.l SW_MY,r7
+  mov.l SW_COL,r1
+  mov #0,r0
+  bsr sw_tint
+  nop
+sm_end:
+  lds.l @r15+,pr
+  rts
+  nop
+sw_ret:
+  rts
+  nop
+; r4 sheet in the list, r2 place on it, r5 centre, r6 size, r0 mix; at r7 up, r3 right
+sw_one:
+  mov.l SW_COL,r1
+sw_tint:                ; r1 colour (0x808080: as it is)
+  sts.l pr,@-r15
+  add #-12,r15
+  mov.l r3,@r15
+  mov.l r1,@(4,r15)
+  mov #0,r1
+  mov.l r1,@(8,r15)
+  mov r0,r1
+  mov.w SW_10,r0
+  add r0,r4
+  mov r4,r0
+  mov.l SW_PIC,r4
+  mov.w r0,@r4
+  mov r2,r0
+  mov.w r0,@(2,r4)
+  mov r5,r0
+  mov.w r0,@(4,r4)
+  mov r6,r0
+  mov.w r0,@(6,r4)
+  mov #0,r0
+  mov.w r0,@(8,r4)
+  mov.l SW_LIST,r5
+  mov.l SW_DRAW,r0
+  jsr @r0
+  mov r1,r6
+  add #12,r15
+  lds.l @r15+,pr
+  rts
+  nop
+SW_E0: .word 0xe0e0
+SW_3F: .word 0x3f3f
+SW_C0: .word 0xc0c0
+SW_7F: .word 0x7f7f
+SW_80: .word 0x8000
+SW_10: .word 0x0fff    ; (the list counts from 0)
+SW_PLEN: .word 0x24c
+SW_08: .word 0x0808
+SW_E8: .word 0xe8e8
+SW_2F: .word 0x2f2f
+SW_FULL: .word 0x4000
+SW_EMPTY: .word 0x3800
+SW_700: .word 0x0700
+  .align 4
+SW_G: .long sh_g
+SW_P1: .long 0x0C510B28
+SW_STEP: .long 0x0C4857C4
+SW_ALIVE: .long 0x08000000
+SW_MX1: .long 0x00020000
+SW_MX2: .long 0x009E0000
+SW_MY: .long 0x001C0000
+SW_FLICK: .long 0x808080, 0xB4B4B4, 0xE0E0E0, 0xB4B4B4
+SW_OR: .long 0x0C4B790E
+SW_OY: .long 0x0C516FC6
+SW_SCR: .long 0x0C53EDE0
+SW_MB: .long 0x02018080
+SW_MR: .long 0x0200F040
+SW_COL: .long 0x808080
+SW_PIC: .long sh_pic
+SW_LIST: .long sh_list
+SW_DRAW: .long 0x0C079AB0
+SW_PLD: .long 0x0C07CF40
+sh_g: .long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+sh_pic: .long 0, 0, 0
+sh_rel: .long 0, 0, sh_list
+sh_list: .word SHIELDSHEETS
+  .align 4
+
+
 ; ---------- FEVER counter: called instead of 0C0616D0 just before the frame's blitter list is closed. In
-; ARRANGE+ play it appends, for each digit of the FEVER counter (left-aligned, no leading zeros), first its gold
+; ARRANGE+ play it appends, for each digit of the FEVER counter (right-aligned, no leading zeros), first its gold
 ; glow and then the digit itself: an upload from the glyph area in ROM to a VRAM scratch slot and a draw, the
 ; digit tinted orange below 10000 and gold at 10000 and in Fever. Placed by FN_XC/FN_YC in the frame's
 ; framebuffer. ----------
 fevnum:
   sts.l pr,@-r15
   mov.l FN_ORIG,r0
+  jsr @r0
+  nop
+  mov.l FN_TALK,r0
   jsr @r0
   nop
   lds.l @r15+,pr
@@ -852,7 +2110,7 @@ fn_dd:
   bt fn_draw
   cmp/pz r10
   bf fn_draw
-  bra fn_skip
+  bra fn_next
   nop
 fn_draw:
   mov.l FN_BIT31,r0
@@ -941,8 +2199,7 @@ fn_dgt:
 fn_next:
   mov.w @(2,r12),r0
   add r0,r14
-; leading zeros are skipped without moving along, so the number is left-aligned
-fn_skip:
+; leading zeros are not drawn but keep their place, so the number is right-aligned
   add #1,r11
   mov r11,r0
   cmp/eq #5,r0
@@ -972,6 +2229,7 @@ fn_fin:
   mov.l @r15+,r8
   .align 4
 FN_ORIG: .long 0x0C0616D0
+FN_TALK: .long talkdraw
 FN_ARR: .long 0x0C04F830
 FN_CNT: .long 0x0C04F834
 FN_FEV: .long 0x0C04F838
@@ -1056,7 +2314,8 @@ UI_TAB:
 IMGTABLE
 
 ; ---------- ARRANGE HUD (every gameplay frame, ARRANGE+ only): runs arrfx, tells fevnum the gameplay HUD ran,
-; and keeps the text cells under the FEVER counter blank (column 35 rows 0-7, column 34 rows 0-13) ----------
+; and blanks the top right corner: the 2P label and score, the credit text and the cells under the FEVER counter
+; (columns 39 to 35, rows 19-29) ----------
 ahud:
   mov.l AH_ARR,r0
   mov.l @r0,r0
@@ -1076,36 +2335,39 @@ ah_on:
   jsr @r0
   nop
   lds.l @r15+,pr
-  mov #0,r0
   mov.l AH_C35,r2
-  mov #8,r1
-ah_cb:
-  mov.l r0,@r2
+  mov.l AH_DIRTY35,r3
+  mov #5,r5
+ah_col:
+; r4 = anything there? only then is the column drawn again
+  mov #0,r4
+  mov #11,r1
+  mov #0,r7
+ah_cell:
+  mov.l @r2,r6
+  or r6,r4
+  mov.l r7,@r2
   dt r1
-  bf/s ah_cb
+  bf/s ah_cell
   add #4,r2
-  mov.l AH_C34,r2
-  mov #14,r1
-ah_cr:
-  mov.l r0,@r2
-  dt r1
-  bf/s ah_cr
-  add #4,r2
+  tst r4,r4
+  bt ah_same
   mov #1,r0
-  mov.l AH_DIRTY34,r2
-  mov.l r0,@r2
-  mov.l AH_DIRTY35,r2
+  mov.l r0,@r3
+ah_same:
+  add #8,r3
+  add #76,r2
+  dt r5
+  bf ah_col
   rts
-  mov.l r0,@r2
+  nop
   .align 4
 AH_ARR: .long 0x0C04F830
 AH_STAMP: .long 0x0C04F9F4
 AH_FX: .long arrfx
 AH_VBL: .long 0x0C002310
-AH_C35: .long 0x0C484AB8
-AH_C34: .long 0x0C484A40
+AH_C35: .long 0x0C484B04   ; column 35, row 19
 AH_DIRTY35: .long 0x0C4EADB0
-AH_DIRTY34: .long 0x0C4EADA8
 
 ; ---------- ARRANGE+: player hit (tail-jumped to from 0C074486 / 0C074848, r4 = player). During Fever, or with
 ; the counter full, the hit does not kill: it asks arrfx to end (or start) Fever (same request as the bomb) and gives 90 steps of grace, so the bullet
@@ -2139,6 +3401,13 @@ db_live:
   mov.l @r7,r0
   tst r0,r0
   bf db_n
+; not a laser's muzzle flash (kinds 31-38): +64 is its counter there, and marked it would never switch the laser on
+  mov.l @(8,r8),r0
+  add #-31,r0
+  mov #7,r1
+  cmp/hi r1,r0
+  bf db_n
+  mov #1,r0
   mov #1,r0
   mov.l r0,@r7
   tst r10,r10
@@ -2336,6 +3605,40 @@ found:
   mov #1,r0
   mov.l r0,@(32,r10)
 f_go:
+  mov.w @(8,r8),r0
+  cmp/eq #2,r0
+  bf f_own
+; a Pink Sweets boss: its private record, for as long as the main part lives
+  mov #96,r1
+  add r1,r1
+  sub r11,r1
+  mov #102,r0
+  add r0,r0
+  mulu.w r0,r1
+  sts macl,r1
+  mov.l LT_SHAD,r0
+  add r0,r1
+  mov #68,r0
+  mov.w @(r0,r1),r0
+  cmp/pl r0
+  bf nomatch
+; the players' shield is only there while this fight is on
+  mov.l LT_SHON,r2
+  mov #3,r0
+  mov.l r0,@r2
+  mov.w @(4,r8),r0
+  extu.w r0,r0
+  cmp/eq #88,r0
+  mov.l @(r0,r1),r6
+  bf f_long
+  shlr16 r6
+f_long:
+  mov.w @(6,r8),r0
+  mov.b @(r0,r1),r3
+  mov.b @(15,r9),r0
+  bra f_rules
+  mov r0,r2
+f_own:
   mov.w @(4,r8),r0
   extu.w r0,r0
   mov.l @(r0,r9),r6
@@ -2343,6 +3646,7 @@ f_go:
   mov r0,r2
   mov.w @(6,r8),r0
   mov.b @(r0,r9),r3
+f_rules:
   mov r8,r1
   add #12,r1
 rloop:
@@ -2354,6 +3658,11 @@ rloop:
   cmp/eq #-1,r0
   bt s0ok
   cmp/eq r2,r0
+  bt s0ok
+  cmp/eq #-2,r0
+  bf rnext
+  mov #2,r0
+  cmp/hs r2,r0
   bf rnext
 s0ok:
   mov.b @(1,r1),r0
@@ -2372,8 +3681,8 @@ rmatch:
   mov.l LT_STATE,r10
   mov.l r1,@(24,r10)
   mov.w @(8,r8),r0
-  tst r0,r0
-  bt mode0
+  cmp/eq #1,r0
+  bf mode0
   mov.l LT_STATE,r10
   mov.l LT_FCOUNT,r0
   mov.l @r0,r7
@@ -2393,7 +3702,7 @@ mode0:
   bt rpos
   mov.w @(8,r8),r0
   tst r0,r0
-  bt snext
+  bt nomatch
   mov #0,r1
 rpos:
   mov.l LT_DIV6,r0
@@ -2727,14 +4036,29 @@ LT_HRED: .long 0x80201000
 LT_HCYN: .long 0x20708000
 LT_DIRTY1: .long 0x0C4EADB8
 LT_COLOR: .long 0x80808000
+LT_SHAD: .long SHADOWREC
+LT_SHON: .long sh_g
 LT_FCOUNT: .long 0x0C4857C4   ; gameplay update-step counter (stops while paused); was 0C516FD0
 '''
 
 def main():
+    global BOSS
+    assert GOD and PINK, 'the build needs --god and --pink'
+    ps_mem, ps_sheets = pink_sweets.read_pink(PINK)
+    blob, BOSS, recipe = boss_port.convert(ps_mem)
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'boss_recipe.bin'), 'wb') as f:
+        f.write(recipe)     # read by update_patchers.py
+    for b in BOSS['bosses']:        # the Pink Sweets bosses' own time limits
+        ENEMIES.append((b['upd'], b['clock'], 0xB8, 2, b['limits']))
+        print('timer', b['name'], hex(b['upd']))
     sites = patch_sites(open(RAM_DUMP, 'rb').read() if RAM_DUMP else None)
     cell_top = 0x0C483A50 + (MENU_COL * 30 + MENU_ROW) * 4
     dirty_bottom = 0x0C4EAC98 + (MENU_COL - 4) * 8
-    body = SRC.replace('CELL_TOP', hex(cell_top)).replace('DIRTY_BOTTOM', hex(dirty_bottom)).replace('#ARROW', f'#{ARROW}')
+    body = SRC.replace('BLOBSRC', hex(0x80000000 | pink_sweets.BLOB_ROM)).replace('BLOBDST', hex(BOSS['org'])).replace('BLOBLONGS', str(BOSS['longs'])).replace('BLOBLOAD', hex(BOSS['load'])).replace('BOSSRAMN', str((boss_port.RES - boss_port.SHADOW) // 4)).replace('BOSSRAM', hex(boss_port.SHADOW)).replace('MATSFLAG', hex(boss_port.FLAG)).replace('SHADOWREC', hex(boss_port.SHADOW)).replace('CELL_TOP', hex(cell_top)).replace('DIRTY_BOTTOM', hex(dirty_bottom)).replace('#ARROW', f'#{ARROW}')
+    body = (body.replace('TALKING', hex(BOSS['talking'])).replace('TALKROWS', str(len(BOSS['talk'])))
+            .replace('TALKSHEETS', ', '.join(hex(pink_sweets.TALK_SHEET + i) for i in range(pink_sweets.TALK_SHEETS)))
+            .replace('SHIELDSHEETS', ', '.join(hex(v) for v in (pink_sweets.BALL_SHEET, pink_sweets.BALL_SHEET + 1, *range(pink_sweets.ROSE_SHEET, pink_sweets.ROSE_SHEET + 7), 0)))
+            .replace('TALKTABLE', ''.join('  .word ' + ', '.join(hex(v) for v in (r[0], r[1], *(w for a, b, c, d in r[2:] for w in (a << 8 | b, c << 8 | d)))) + chr(10) for r in BOSS['talk'])))
     tint = lambda t: '0x%08x' % (t[0] << 16 | t[1] << 8 | t[2])
     sizes = ''
     for w, h, off in god_glyphs.GLYPH_LAYOUT:
@@ -2792,12 +4116,18 @@ RS_GO: .long patcher
     assert all(b == 0xFF for b in be[GLYPH_OFF:GLYPH_OFF + god_glyphs.GLYPH_BYTES]), 'glyph area not blank'
     if GOD:
         be[GLYPH_OFF:GLYPH_OFF + god_glyphs.GLYPH_BYTES] = god_glyphs.build_glyphs(GOD)
+    at = pink_sweets.BLOB_ROM
+    assert at + len(blob) <= ROM_OFF and all(b == 0xFF for b in be[at:at + len(blob)]), 'boss code area not blank'
+    be[at:at + len(blob)] = blob
+    u2 = pink_sweets.patch_u2(z.read('u2'), ps_sheets)
+    u23, u24 = pink_sweets.patch_sound(z.read('u23'), z.read('u24'), pink_sweets.read_voices(PINK))
+    new = {'u4': None, 'u2': u2, 'u23': u23, 'u24': u24}
     sw = bytearray(len(be)); sw[0::2] = be[1::2]; sw[1::2] = be[0::2]
-    with zipfile.ZipFile(OUT_ZIP, 'w', zipfile.ZIP_DEFLATED) as o:
+    with zipfile.ZipFile(OUT_ZIP, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as o:
         for n in z.namelist():
-            o.writestr(n, bytes(sw) if n == 'u4' else z.read(n))
+            o.writestr(n, bytes(sw) if n == 'u4' else new.get(n) or z.read(n))
     print('code bytes', len(code), 'patcher at', hex(labels['patcher']), 'wrapper', hex(labels['wrapper']),
-          'timer', hex(labels['timer']), 'u4 crc', hex(zlib.crc32(bytes(sw))))
+          'timer', hex(labels['timer']), 'window', hex(labels['tk_state']), 'shield', hex(labels['sh_g']), 'u4 crc', hex(zlib.crc32(bytes(sw))), 'u2 crc', hex(zlib.crc32(u2)), 'boss code', len(blob), 'recipe', len(recipe))
     return labels
 
 if __name__ == '__main__':

@@ -1,23 +1,27 @@
-## Muchi Muchi Pork! Ibérico Secreto
+## Muchi Muchi Pork! Secret Matsuri
   
 A patch for `Muchi Muchi Pork! (Japan, 2007/ 4/17 MASTER VER.)`<br>
 This repository holds only source, tools and notes. **No ROM data is included**; you patch your own legally owned dump.
 
 
 ## About this project
-Why did I make this? Because it's fun and for my own personal research to see the capabilities of Claude.<br>
+I made this rom because I always knew nobody else would. I always wanted to play Matsuri on an emulator and wanted to bring more Pink Sweets elements into it<br>
 While Claude was used I put effort in making sure there are balanced gameplay.<br>
-I did all the testing and planning.
+I did all the testing and planning, if AI triggers you then you'll be triggered for a long time because there are more to come.
+
    
 ## Patch Notes
 - **Boss and midboss timer.** Shows the seconds left in every boss and midboss fight, on the line under the hi-score. It stops while the game is paused. The game's mode name is no longer shown there in any mode.
 - **Boss health bar.** A bar centred under the timer showing the health of the boss or midboss part you are hitting. Each part has its own full bar; the bar stays on a part while you keep hitting it and switches to another part after half a second without hits on it, or when the part is destroyed. Before you hit anything it shows the main body. On the main body it is green when full, blue while it counts down, yellow at half or less, red with 15 health or less left; on any other boss part it is always cyan.
-- **Title menu.** After a coin is inserted, or straight away on free play, the title shows **ARCADE / HARAHARA / MANPUKU / V1.01+ / ARRANGE+**.
+- **Title menu.** After a coin is inserted, or straight away on free play, the title shows **ARCADE / HARAHARA / V1.01+ / MATSURI / MATSURI ARRANGE**.
   - Move the arrow with the joystick and press Start. The selected mode is gold, the others are white.
   - The arrow starts on ARCADE every time.
-  - Harahara and Manpuku are unlocked, so the codes aren't needed.
-- **ARRANGE+ mode.** Starts as a copy of V1.01+ (all of the changes below), with the FEVER counter shown top left, under the 1P lives, in the big digits of the Xbox 360 version (cut from your own 360 GOD package when you patch): orange while it fills, gold at 10000 and while Fever counts down, always with a gold glow around it.
-  - Two players can play. Fever, juggling and the FEVER counter follow player 1.
+  - Harahara is unlocked, so the code isn't needed. Manpuku is no longer on the menu.
+- **MATSURI mode.** V1.01+ rules, with the extra Pink Sweets bosses of the Xbox 360 Matsuri version. One or two of them arrive after each stage's regular boss, with their Pink Sweets attacks, voices and dialogue windows, and the health they have in Matsuri.
+  - **Shield.** The Pink Sweets shield can be used against the Pink Sweets bosses, also in MATSURI ARRANGE: a ball that blocks bullets charges up in front of you, shown on a meter above the bombs. When it is full, the lard attack button sets off a rose bomb. Every bullet it cancels gives 10 points.
+  - The Pink Sweets bosses have the health bar and timer too, and fly away when the time is up.
+- **MATSURI ARRANGE mode.** Starts as a copy of V1.01+ (all of the changes below), with the Pink Sweets bosses of MATSURI in every stage and the FEVER counter shown top right, under the score line, in the big digits of the Xbox 360 version (cut from your own 360 GOD package when you patch): orange while it fills, gold at 10000 and while Fever counts down, always with a gold glow around it.
+  - The 2P line, the 2P score and the credits are not shown during play, to make room for the counter. Two players can still play. Fever, juggling and the FEVER counter follow player 1.
   - One loop: after the last boss the ending plays and the game is over.
   - Score extends follow your DIP switch settings.
   - **Medal juggling.** Hitting a medal with the lard shot splits it into two medals one value step higher (100 → 200 → … → 10000), which pop up toward the top of the screen and fall back down, one drifting to each side. Every value change pops, even when there is no room to split. A medal splits once as it enters the beam; it splits again only after leaving the beam and coming back (or when you fire a new lard beam). Up to 64 medals on screen.
@@ -32,32 +36,34 @@ I did all the testing and planning.
   - The lard shot only fires while B is held. Letting go ends it straight away, with an empty or a full meter, and whatever is left in the lard meter is kept.
   - Power-up and bomb pickups count twice.
   - Small enemies no longer drop the extra medal every 40th kill; that drop is a power-up like the other drops.
-- **Warning screen.** Shows a disclaimer that this is an unofficial project, `HAVE FUN!!!` (red) and `2026/11/19 IBERICO SECRETO` (centred).
 - **Title screen.** `SALE BY AMI` is replaced with `NOT FOR SALE`.
 ## Patching the game
-You need your own **mmpork.zip** (MAME set, 2007/ 4/17 MASTER VER.) with the original u4 (CRC `d06cfa42`), u2, u23 and u24, and your own **Muchi Muchi Pork! Xbox 360 Games-on-Demand package** as a `.zip` or `.7z` (any file name) holding `D51AAA66751AC42DD8A0` and the `D51AAA66751AC42DD8A0.data` folder: the ARRANGE+ FEVER counter digits are cut from it when you patch, so nothing of the 360 game is in this repository. Both patchers check the input and give identical files: `iberico_u4` (CRC `4f6f9231`), the complete romset `mmporkibc.zip` (u2, u23, u24, iberico_u4) and `Muchi Muchi Pork! Iberico Secreto.mra` for MiSTer.
+You need your own **mmpork.zip** (MAME set, 2007/ 4/17 MASTER VER.) with the original u4 (CRC `d06cfa42`), u2, u23 and u24, and your own **Muchi Muchi Pork! Xbox 360 Games-on-Demand package** as a `.zip` or `.7z` (any file name) holding `D51AAA66751AC42DD8A0` and the `D51AAA66751AC42DD8A0.data` folder: the MATSURI ARRANGE FEVER counter digits are cut from it when you patch. You also need your own **pinkswts.zip** (Pink Sweets, the parent set, with `pinkswts_u4` CRC `5d812c9e`, `pinkswts_u2`, `u23` and `u24`): the Pink Sweets bosses and their voices are cut from it. Nothing of either game is in this repository. Both patchers check the input and give identical files: `matsuri_u4` (CRC `25c81265`), the complete romset `mmporkmat.zip` (`matsuri_u4`; `matsuri_u2`, u2 with the new pictures, CRC `20a11971`; `matsuri_u23`, u23 with the voices, CRC `2474a2f0`; `u24` unchanged) and `Muchi Muchi Pork! Secret Matsuri.mra` for MiSTer.
 
 ### Web patcher
 1. Open the [web patcher](https://iamthechuckster.github.io/Muchi_Muchi_Pork_Iberico_Secreto/).
 2. Load your `mmpork.zip`. Everything runs in your browser; nothing is uploaded.
-3. Load your 360 GOD package (`.zip` or `.7z`) in step 2. A zip takes a second; a 7z takes about half a minute, as it has to be unpacked up to the digits.
-4. Check that the files are shown as OK and the patched u4 matches.
-5. Download **mmporkibc.zip** (complete romset) and **Muchi Muchi Pork! Iberico Secreto.mra**. For a real board, take `iberico_u4` out of `mmporkibc.zip` (or use the Python script).
+3. Load your `pinkswts.zip` in step 2.
+4. Load your 360 GOD package (`.zip` or `.7z`) in step 3. A zip takes a second; a 7z takes about half a minute, as it has to be unpacked up to the digits.
+5. Check that the files are shown as OK and that matsuri_u4, matsuri_u2 and matsuri_u23 all match.
+6. Download **mmporkmat.zip** (complete romset) and **Muchi Muchi Pork! Secret Matsuri.mra**. For a real board, take `matsuri_u4`, `matsuri_u2` and `matsuri_u23` out of `mmporkmat.zip`.
 
 ### Python script
 Needs Python 3 only (no extra packages). Download `patch.py` from this repository, then run:
 ```
-python3 patch.py mmpork.zip --god 435A07DE.zip --zip --mra
+python3 patch.py mmpork.zip --god 435A07DE.zip --pink pinkswts.zip --zip --mra
 ```
 - `--god FILE` (required) is your 360 GOD package, `.zip` or `.7z`.
-- `--zip` also writes `mmporkibc.zip` (the input must be the zip).
-- `--mra` also writes `Muchi Muchi Pork! Iberico Secreto.mra`.
-- `-o FILE` sets where `iberico_u4` is written.
-- A loose u4 can be given instead of the zip: `python3 patch.py u4 --god 435A07DE.zip`.
+- `--pink FILE` (required) is your Pink Sweets romset.
+- `--zip` also writes `mmporkmat.zip` (the input must be the zip). MATSURI and MATSURI ARRANGE need the matsuri_u2 and matsuri_u23 in it.
+- `--mra` also writes `Muchi Muchi Pork! Secret Matsuri.mra`.
+- `-o FILE` sets where `matsuri_u4` is written.
+- A loose u4 can be given instead of the zip: `python3 patch.py u4 --god 435A07DE.zip --pink pinkswts.zip`.
 
 ### Using the patched files
-- **MAME:** MAME doesn't know the `mmporkibc` set, so make a copy of your mmpork set (keep the original safe), replace its u4 with `iberico_u4` renamed to `u4`, and run `mame mmpork`. MAME will warn about a wrong checksum; that is expected.
-- **MiSTer (CV1k core):** copy `mmporkibc.zip` to your `games/mame` folder and the `.mra` to `_Arcade`.
+- **MAME:** MAME doesn't know the `mmporkmat` set, so keep your original mmpork set safe and use the **mmpork.zip (MAME)** download of the web patcher in its place, or replace u4, u2 and u23 in a copy of your set with the `matsuri_` files, renamed to `u4`, `u2` and `u23`, and run `mame mmpork`. MAME will warn about wrong checksums; that is expected.
+  - **Delete MAME's old copy of u2 first.** MAME keeps its own copy in `nvram/mmpork/nand`. With MAME closed, delete that `nand` file (not `eeprom`, which has your settings) whenever u2 changes; MAME makes a new one. Otherwise the game freezes when a Pink Sweets boss arrives.
+- **MiSTer (CV1k core):** copy `mmporkmat.zip` to your `games/mame` folder and the `.mra` to `_Arcade`.
 
 ## Testing
 This patch was tested with MAME 0.289 and [CV1k core for the MiSTer FPGA by Raki](https://www.patreon.com/c/ikamusume/posts)<br>
@@ -68,9 +74,6 @@ It may even work on a PCB but do so on your own risk.
 - [IAmTheChuckster](https://github.com/IAmTheChuckster)  project, testing
 - [Claude](https://claude.ai) (Anthropic)  reverse engineering and patcher code
 - Tested on the CV1k core for the MiSTer FPGA by [Raki](https://www.patreon.com/c/ikamusume/posts)
-
-## AI Usage
-Get a tissue
 
 ## Disclaimer
 

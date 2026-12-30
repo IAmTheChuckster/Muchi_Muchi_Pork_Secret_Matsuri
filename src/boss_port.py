@@ -143,12 +143,12 @@ def convert_boss(D, c):
     NPARTS=k; assert k<=128
     OFF=0 if LAYER else PRIO-0x73      # drawing layer: the scroll layer's own, or fixed
     # engine calls that leave the robot: Pink Sweets address -> label of an adapter, or an address in this game
-    REPL={0x0c06d4a0:'ret1',0x0c084e10:'claim',0x0c087240:'health',0x0c06d370:'ret0',0x0c08b050:'sound',0x0c094990:'ret1',0x0c0ef5e0:0x0c0d8290,0x0c0ef7b0:0x0c0d8290,
+    REPL={0x0c06d4a0:0x0C0DA784,0x0c084e10:'claim',0x0c087240:'health',0x0c06d370:'ret0',0x0c08b050:'sound',0x0c094990:'ret1',0x0c0ef5e0:0x0c0d8290,0x0c0ef7b0:0x0c0d8290,
      0x0c08b220:RES+28,0x0c08b2e0:RES+8,0x0c08b3a0:RES+12,0x0c08b460:RES+16,0x0c08b520:RES+20,0x0c08b6e0:'ret0',0x0c08b760:'ret0',0x0c08b7e0:'ret0',
      0x0c0e87d0:'shot1',0x0c0e8940:'shotn',0x0c0ea260:'shots',0x0c0eef00:0x0c0d7fc0,0x0c0ef290:0x0c0d82c0,0x0c0ef0f0:0x0c0d8160,
      0x0c0c88a0:'missile',0x0c06a6a0:0x0c069370,0x0c084810:'ret1',0x0c087ac0:'ret1',0x0c0f46ee:0x0c0dcefe,
      0x0c0e9150:'shot2n',0x0c0e9b10:'shot3',0x0c0e9fe0:0x0c0d43d0,0x0c0ea440:'needles',0x0c0ebe30:0x0c0d5370,0x0c0ee050:0x0c0d7390,0x0c0ee090:0x0c0d7400,
-     0x0c0f2560:0x0c0db180,0x0c0f2bc0:0x0c0db4b0,0x0c06d500:'bullgfx',
+     0x0c0f2560:0x0c0db180,0x0c0f2bc0:0x0c0db4b0,0x0c06d500:0x0C0D5434,
      # stage 3: single shots, fans, the two laser kinds, the spiky stars (this game's enemy type 0B), a part's explosion
      0x0c0e86e0:0x0c0d2a40,0x0c0e9000:'shot2',0x0c0ea820:'shots',0x0c0eacb0:'shot4',0x0c0eaf70:'las8',0x0c0eca50:0x0c0d6080,
      0x0c099740:0x0c0a5380,0x0c086d10:'partdie',0x0c086e60:'partdie',
@@ -1237,13 +1237,6 @@ killboom:
 KLB: .long {V(KILL):#x}
 BXF: .long 0x0C0DBFA0
 BXD: .long 0x0C102F20
-; ---- graphics of a bullet type loaded? (types are numbered two higher in Pink Sweets) ----
-bullgfx:
-  mov.l BGF,r0
-  jmp @r0
-  add #-2,r4
-  .align 4
-BGF: .long 0x0C06C0E0
 ; ---- needles flying in formation: (kind,x,y,angle,speed,pattern), pattern = count, then along/across per needle ----
 needl:
   mov.l r8,@-r15

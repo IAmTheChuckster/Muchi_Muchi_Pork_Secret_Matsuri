@@ -151,6 +151,9 @@ def patch_sites(ram):
         (0x0C0DA004, 0x4C5C0C7C, '0x4C5C0C64'),  # laser kinds 10 and 14: the loader fetched hit picture 45, their code draws 46 (a white square)
         (0x0C0DA008, 0x7C6C0C7C, '0x7C6C0C64'),
         (0x0C0DA068, 0x00090009, '0xAFFBE423'),  #   in padding: flash 35, then on to 'hit picture 46'
+        # in padding: the Pink Sweets bosses' ways to preload (weapons: kinds are two higher there; effects: +100)
+        (0x0C0D5434, 0x00090009, 0xD001402B), (0x0C0D5438, 0x00090009, 0x74FE0009), (0x0C0D543C, 0x00090009, 'preload'),
+        (0x0C0DA784, 0x00090009, 0xD001402B), (0x0C0DA788, 0x00090009, 0x74640009), (0x0C0DA78C, 0x00090009, 'preload'),
         (0x0C095CA4, 0x0C097090, 'noskip'),       # regular boss's end card and dialogue: a held button skips it -> not in MATSURI
         (0x0C0966B4, 0xE578D518, '0xE578D218'),  # finish strip: its own button check -> mov.l @(0C096718),r2
         (0x0C0966B8, 0xE3009726, '0x420B0009'),  #   jsr @r2 / nop
@@ -4167,6 +4170,64 @@ BHS: .long 0x0C48F598
 BHO: .long 0x0C0D7FCC
 boardup: .long 0
 ; the sound of the wreck's explosions (0C0D8090 asks for it on every step): silent while the board is up
+; a Pink Sweets boss that arrives asks for the pictures of a weapon (r4 = bullet or laser kind). A laser also needs its muzzle
+; flash and its hit; while one of them is missing its shot is dropped (the last boss swept with one laser instead of two)
+preload:
+  mov #100,r0
+  cmp/hs r0,r4
+  bf plweap
+  mov r4,r0             ; effects: only the missiles (24) have pictures of their own here
+  cmp/eq #124,r0
+  bf plnone
+  mov.l PLM,r0
+  jmp @r0
+  mov #2,r4
+plnone:
+  rts
+  mov #1,r0
+plweap:
+  mov.l r4,@-r15
+  sts.l pr,@-r15
+  mov.l PLB,r0
+  jsr @r0
+  nop
+  mov.l @(4,r15),r0
+  add #-7,r0
+  mov #7,r1
+  cmp/hi r1,r0
+  bt plchain
+  mov r0,r1
+  mova PLF,r0
+  mov.b @(r0,r1),r4
+  mov.l PLE,r0
+  jsr @r0
+  nop
+  mov.l @(4,r15),r0
+  tst #1,r0
+  mov #45,r4
+  bf plload
+  bra plload
+  mov #46,r4
+plchain:
+  add #-8,r0
+  mov #3,r1
+  cmp/hi r1,r0
+  bt plend
+  mov.l @(4,r15),r4
+  add #24,r4
+plload:
+  mov.l PLE,r0
+  jsr @r0
+  nop
+plend:
+  lds.l @r15+,pr
+  rts
+  add #4,r15
+  .align 4
+PLM: .long 0x0C06C040
+PLB: .long 0x0C06C0E0
+PLE: .long 0x0C06C180
+PLF: .long 0x21222523, 0x23242523
 boomsnd:
   mov.l BMB,r1
   mov.l @r1,r0

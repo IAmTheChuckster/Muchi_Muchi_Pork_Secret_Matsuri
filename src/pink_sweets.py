@@ -18,19 +18,22 @@ PS_SHEETS = ([48381632 + 131092 * i for i in range(20)] + [121662060, 121793152,
                *range(0x1fa, 0x21a), 0xd0, *range(0x11f, 0x12f),     # stage 4 bosses (with the first one's missiles), stage 5 boss, its missiles and five-part enemy
                *range(0x118, 0x11e),     # the blast of the second stage 4 boss's bombs
                *range(0x5d, 0x64),     # the players' shield: its rose
-               0xae, 0xaf, *range(0xb0, 0xb6), *range(0x49, 0x4e), 1, 0xc5]])   # the ring bullets (last), the shield's meter and its ball (five); before them what the bosses say, as text (Japanese AE-B1, English B2-B5), and their small portraits (on B1)
-PS_SHEETS_CRC = 0xE349B1C9
+               0xae, 0xaf, *range(0xb0, 0xb6), *range(0x49, 0x4e), 1, 0xc5, 0xbf]])   # the tank's knives (last), the ring bullets, the shield's meter and its ball (five); before them what the bosses say, as text (Japanese AE-B1, English B2-B5), and their small portraits (on B1)
+PS_SHEETS_CRC = 0xAED3501B
 PS_TABLE_ROUTINES = [0x0C0A4710, 0x0C0A6B40, 0x0C094700, 0x0C0B73B0, 0x0C0AA6A0, 0x0C0B31F0, 0x0C0C73D0, 0x0C0AE830, 0x0C0DBD70, 0x0C0DAE60, 0x0C0BB770, 0x0C0DA250, 0x0C09A030]    # build the sprite tables: robot, tank, portraits, stage 3 bosses
 U2_SIZE = 0x8400000
 U2_ORIG_CRC = 0x1EE961B8
 FIRST_SHEET = 0x64C
-TEXT_SHEETS = 15
-TALK_SHEET = FIRST_SHEET + len(PS_SHEETS) - TEXT_SHEETS    # what the bosses say, and the shield's ball: the last 15 sheets become one per stage and two (picture memory is tight)
+TEXT_SHEETS = 16
+TALK_SHEET = FIRST_SHEET + len(PS_SHEETS) - TEXT_SHEETS    # what the bosses say, and the shield's ball: the last 16 sheets become one per stage and two (picture memory is tight)
 TALK_SHEETS = 7
 BALL_SHEET = TALK_SHEET + 5     # 16 frames of the full ball; 16 of the growing one, with the meter between them (empty at column 56, full at 64)
 ROSE_SHEET = TALK_SHEET - 7
+# the tank's knife: three pieces of 17 pictures, 16 x 16 (column, row on the second of these sheets)
+KNIFE_CELLS = [(156, 16 * p) if d == 16 else (108 + 16 * p, 16 * d) for p in range(3) for d in range(17)]
 # cut-outs: sheet (of the 8), row, column, rows, columns -> sheet (of the 5), row, column. Text: 12 columns (the screen is turned); portraits: 32
-TALK_COPIES = [14, 0, 152, 256, 16, 2, 0, 168, 14, 0, 184, 128, 16, 2, 0, 184,     # the second stage 3 boss's ring bullets (16 frames) and plasma balls (8)
+TALK_COPIES = [15, 160, 80, 96, 16, 1, 0, 108, 15, 0, 64, 160, 16, 1, 96, 108, 15, 160, 64, 16, 16, 1, 0, 156, 15, 96, 144, 160, 16, 1, 0, 124, 15, 0, 128, 96, 16, 1, 160, 124, 15, 96, 128, 16, 16, 1, 16, 156, 15, 32, 208, 224, 16, 1, 0, 140, 15, 0, 192, 32, 16, 1, 224, 140, 15, 32, 192, 16, 16, 1, 32, 156,     # the tank's knives
+               14, 0, 152, 256, 16, 2, 0, 168, 14, 0, 184, 128, 16, 2, 0, 184,     # the second stage 3 boss's ring bullets (16 frames) and plasma balls (8)
                7, 0, 244, 256, 12, 0, 0, 0, 2, 0, 4, 256, 12, 0, 0, 12, 2, 0, 16, 256, 12, 0, 0, 24, 6, 0, 52, 256, 12, 0, 0, 36,
                6, 0, 16, 256, 12, 0, 0, 48, 3, 0, 244, 256, 12, 0, 0, 60, 2, 0, 40, 240, 12, 0, 0, 72, 2, 0, 52, 240, 12, 0, 0, 84,
                6, 0, 4, 208, 12, 0, 0, 96, 6, 0, 40, 128, 12, 0, 0, 108, 3, 0, 0, 32, 32, 0, 0, 224, 5, 0, 124, 256, 12, 1, 0, 0,
@@ -360,15 +363,15 @@ def patch_u2(u2, sheets):
 # The bosses' voices: (Pink Sweets sound, sound number here, milliseconds, volume). Four per boss: destroyed, changes phase,
 # starts to fight, arrives (what they say when the time runs out had to make room for the attacks' lines). The numbers here belong to sounds that nothing in this game plays.
 VOICES = [
-    (0x6D, 0xB6, 7152, 0x3b), (0x6E, 0x14, 4320, 0x47), (0x6F, 0x28, 2936, 0x45), (0x70, 0x29, 3320, 0x46),     # stage 1
-    (0x83, 0xB7, 5304, 0x35), (0x84, 0x30, 4080, 0x3d), (0x85, 0x32, 4088, 0x44), (0x86, 0x39, 3012, 0x3d),     # stage 2
-    (0x77, 0xB8, 3760, 0x45), (0x78, 0x50, 3906, 0x61), (0x79, 0x51, 4344, 0x7f), (0x7A, 0x52, 5676, 0x5c),     # stage 3 first
-    (0x72, 0xB9, 4704, 0x41), (0x73, 0x62, 5192, 0x55), (0x74, 0x63, 3228, 0x42), (0x75, 0x65, 2428, 0x41),     # stage 3 second
-    (0x60, 0xBA, 6974, 0x5a), (0x61, 0x6A, 5334, 0x67), (0x62, 0xBC, 3782, 0x67), (0x63, 0xBF, 4560, 0x4a),     # stage 4 first
-    (0x7C, 0xBB, 6224, 0x4c), (0x7D, 0xC3, 5048, 0x55), (0x7E, 0xC4, 4910, 0x64), (0x7F, 0xC5, 4092, 0x4e),     # stage 4 second
+    (0x6D, 0xB6, 7152, 0x35), (0x6E, 0x14, 4320, 0x3f), (0x6F, 0x28, 2936, 0x3d), (0x70, 0x29, 3320, 0x3e),     # stage 1
+    (0x83, 0xB7, 5304, 0x2f), (0x84, 0x30, 4080, 0x36), (0x85, 0x32, 4088, 0x3d), (0x86, 0x39, 3012, 0x36),     # stage 2
+    (0x77, 0xB8, 3760, 0x3d), (0x78, 0x50, 3906, 0x56), (0x79, 0x51, 4344, 0x71), (0x7A, 0x52, 5676, 0x52),     # stage 3 first
+    (0x72, 0xB9, 4704, 0x3a), (0x73, 0x62, 5192, 0x4c), (0x74, 0x63, 3228, 0x3b), (0x75, 0x65, 2428, 0x3a),     # stage 3 second
+    (0x60, 0xBA, 6974, 0x50), (0x61, 0x6A, 5334, 0x5c), (0x62, 0xBC, 3782, 0x5c), (0x63, 0xBF, 4560, 0x42),     # stage 4 first
+    (0x7C, 0xBB, 6224, 0x44), (0x7D, 0xC3, 5048, 0x4c), (0x7E, 0xC4, 4910, 0x59), (0x7F, 0xC5, 4092, 0x46),     # stage 4 second
     (0x66, 0xBD, 7480, 0x35), (0x67, 0xE0, 3708, 0x6e), (0x69, 0xF7, 3960, 0x47), (0x6A, 0xF8, 5848, 0x65),     # stage 5
-    (0x81, 0x03, 1666, 0x33),     # stage 4 second: her bomber attack, per bomb
-    (0x82, 0x49, 1116, 0x42),     # stage 4 second: announces it
+    (0x81, 0x03, 1666, 0x2d),     # stage 4 second: her bomber attack, per bomb
+    (0x82, 0x49, 1116, 0x3b),     # stage 4 second: announces it
     (0x68, 0x2E, 1766, 0x49),     # stage 5: the big beam
     (0x6C, 0x01, 1866, 0x3a),     # stage 5: before the finishing blow
     (0x65, 0x00, 2466, 0x3a),     # stage 5: the bomber attack (the game never plays sound 0: 0C088CC0 returns)

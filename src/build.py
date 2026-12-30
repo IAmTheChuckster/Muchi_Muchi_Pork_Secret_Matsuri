@@ -146,7 +146,7 @@ def patch_sites(ram):
         (0x0C062748, 0x0C0616D0, 'fevnum'),      # list close: call before padding -> FEVER counter (build 66)
         (0x0C086DC0, 0x55817A01, '0xD5027A01'),  # bullet loop: the bullet's routine is called through bguard
         (0x0C086DCC, 0x00090009, 'bguard'),      #   literal in unreachable padding
-        (0x0C0D4A84, 0x00090009, 0xD001402B), (0x0C0D4A8C, 0x00090009, 'ringupd'), (0x0C0D48D4, 0x00090009, 0xD001402B), (0x0C0D48DC, 0x00090009, 'plasupd'),    # ring bullets: a way in from the bullet code (padding)
+        (0x0C0D4A84, 0x00090009, 0xD001402B), (0x0C0D4A8C, 0x00090009, 'ringupd'), (0x0C0D48D4, 0x00090009, 0xD001402B), (0x0C0D48DC, 0x00090009, 'plasupd'), (0x0C0D38C4, 0x00090009, 0xD001402B), (0x0C0D38CC, 0x00090009, 'knupd'),    # ring bullets: a way in from the bullet code (padding)
         (0x0C0D49C4, 0x0C087280, 'dir63'),       # needles (bullet kind 4): picture by direction, wrapped to a full circle
         (0x0C0DA004, 0x4C5C0C7C, '0x4C5C0C64'),  # laser kinds 10 and 14: the loader fetched hit picture 45, their code draws 46 (a white square)
         (0x0C0DA008, 0x7C6C0C7C, '0x7C6C0C64'),
@@ -513,6 +513,104 @@ ringsh: .word RINGSHEET, 0
 ringhit: .word 4, 0, 4, 0, 0, 0, 0, 0, 0, 0      ; half height, half width, two offsets, the next box (none): size of the part that hits, as in Pink Sweets (0C12E858)
   .word 3, 0, 3, 0, 0, 0, 0, 0, 0, 0      ; the plasma ball's (0C12E72C)
 ringfr: .word RINGFRAMES
+  .align 4
+
+; ---------- knupd: the knives of the stage 2 Pink Sweets boss (r4 = one of the three pieces of this game's bullet 2, kind 2).
+; Once the flash is over the piece gets the picture of Pink Sweets' knife: both games have 17 pictures per piece, in the
+; same order and turned the same way. The first piece leaves the pink streak, a puff per step as in Pink Sweets ----------
+knupd:
+  mov.l r8,@-r15
+  mov.l r9,@-r15
+  sts.l pr,@-r15
+  mov.l KNO,r0
+  jsr @r0
+  mov r4,r8
+  mov.l @r8,r0
+  mov.l KNA,r1
+  tst r1,r0
+  bt kn9
+  mov.l @(8,r8),r0
+  cmp/eq #2,r0
+  bf kn9
+  mov.l @(12,r8),r9
+  add #-6,r9
+  mov #2,r0
+  cmp/hi r0,r9
+  bt kn9                    ; still the flash
+  mov.l KNS,r1
+  add #-2,r1
+  mov.l @(44,r8),r0
+  cmp/eq r1,r0
+  bt kn1
+  mov.l r1,@(44,r8)
+  mov.w KNW,r0
+  .word 0x0907              ; mul.l r0,r9
+  .word 0x011A              ; sts macl,r1
+  mov.l @(32,r8),r0
+  add r1,r0
+  mov.l KNG,r1
+  sub r1,r0
+  mov.l KNF,r1
+  add r1,r0
+  mov.l r0,@(32,r8)
+kn1:
+  tst r9,r9
+  bf kn9
+  mov.l KNT,r0
+  mov.l r0,@(4,r8)
+  mov.l KNC,r0
+  mov.l r0,@-r15
+  mov.l @(60,r8),r0
+  .word 0x4021              ; shar r0
+  mov.l @(52,r8),r7
+  sub r0,r7
+  .word 0x4021              ; shar r0
+  neg r0,r0
+  mov.l r0,@-r15
+  mov.l @(56,r8),r0
+  .word 0x4021              ; shar r0
+  mov.l @(48,r8),r6
+  sub r0,r6
+  .word 0x4021              ; shar r0
+  neg r0,r0
+  mov.l r0,@-r15
+  mov #116,r0
+  mov.l r0,@-r15
+  mov #0,r0
+  mov.l r0,@-r15
+  mov.l @r8,r4
+  mov.l KNP,r0
+  jsr @r0
+  mov #1,r5
+  add #20,r15
+  tst r0,r0
+  bt kn9
+  mov.l KNL,r1
+  mov.l @r1,r1
+  mov #KNSTEP,r0            ; the game's puff lasts 15 steps, Pink Sweets' 8
+  mov.l r0,@(16,r1)
+  add #50,r1
+  mov.w KNFADE,r0
+  mov.w r0,@r1
+kn9:
+  lds.l @r15+,pr
+  mov.l @r15+,r9
+  rts
+  mov.l @r15+,r8
+KNW: .word 850              ; the game's pieces are 680 bytes apart, going down; these 170, going up
+KNFADE: .word KNALPHA
+  .align 4
+KNO: .long 0x0C0D37E0
+KNA: .long 0x40000000
+KNS: .long knsh
+KNG: .long 0x0C43AB9C
+KNF: .long knfr
+KNT: .long 0x0C0D38C4
+KNC: .long 0x00800080
+KNP: .long 0x0C0D9A30
+KNL: .long 0x0C515CDC
+knsh: .word KNIFESHEET, 0
+knfr: .word KNIFEFRAMES
   .align 4
 
 ; ---------- dir63: kind 4 needles turn into their long form (r4 = bullet, 0C0D496E). The game works out the picture
@@ -1305,12 +1403,75 @@ VW_VBL: .long 0x0C002310
 VW_LAST: .long vw_last
 vw_last: .long 0
 
+; r4 = 0: is the stage's script at the arrival of a Pink Sweets boss (the pause before it, or waiting until it's gone)?
+; r4 = 1: is it between a stage's first Pink Sweets boss and its second? r0 = 0: no
+sh_near:
+  mov.l SN_P,r1
+  mov.l @r1,r1
+  tst r4,r4
+  bf sn_two
+  mov.l SN_T,r2
+  mov #5,r3
+sn_a:
+  mov.l @r2+,r0
+  cmp/hs r0,r1
+  bf sn_b
+  add #6,r0
+  cmp/hi r0,r1
+  bf sn_yes
+sn_b:
+  dt r3
+  bf sn_a
+; the second one's arrival
+  mov.l SN_U,r2
+  add #4,r2
+  mov #2,r3
+sn_c:
+  mov.l @r2,r0
+  cmp/hs r0,r1
+  bf sn_d
+  add #6,r0
+  cmp/hi r0,r1
+  bf sn_yes
+sn_d:
+  add #8,r2
+  dt r3
+  bf sn_c
+  rts
+  mov #0,r0
+sn_two:
+  mov.l SN_U,r2
+  mov #2,r3
+sn_e:
+  mov.l @r2+,r0
+  cmp/hs r0,r1
+  mov.l @r2+,r0
+  bf sn_f
+  cmp/hi r0,r1
+  bf sn_yes
+sn_f:
+  dt r3
+  bf sn_e
+  rts
+  mov #0,r0
+sn_yes:
+  rts
+  mov #1,r0
+  .align 4
+SN_P: .long 0x0C515338
+SN_T: .long sn_t
+SN_U: .long sn_u
+sn_t: .long SPAWNPLACES
+sn_u: .long BETWEENPLACES
+
 ; ---------- the shield from Pink Sweets, only while a Pink Sweets boss is being fought (`timer` keeps sh_g going).
 ; After 20 steps each player gets a ball in front of the ship: it grows for 127 steps and erases the bullets it
 ; touches. The lard button with the full ball leaves a rose 64 pixels ahead for 124 steps: it erases every bullet
 ; and damages what it touches. As in the original, but there it only grows while not firing, and the shot sets it off. The pictures are loaded once there's plenty of room and
-; given back with the boss gone. sh_g: on, pictures (0: none, 1-9: asked for, 10: there), draw; per player: steps
-; since the last rose, charge, rose's step, its place ----------
+; given back with the boss gone. They are asked for in the pause before the boss, or they'd queue up behind all of its
+; effects; the ball and its meter are there as soon as their own two sheets are, a rose needs them all. Between the two
+; bosses of a stage the shield stays on. sh_g: on, pictures (0: none, 1-9: asked for, 10: there), draw; per player:
+; steps since the last rose, charge, rose's step, its place ----------
 shtick:
   mov.l r8,@-r15
   mov.l r9,@-r15
@@ -1321,6 +1482,26 @@ shtick:
   mov.l @r8,r0
   tst r0,r0
   bf sh_on
+  bsr sh_near
+  mov #0,r4
+  mov.l SH_HOLD,r3
+  tst r0,r0
+  bt sh_away
+  mov.l @r3,r0
+  mov.l SH_900,r1
+  cmp/hs r1,r0
+  bt sh_off
+; the boss is about to come (or has just gone): only the pictures
+  add #1,r0
+  mov.l r0,@r3
+  mov #0,r0
+  mov.l r0,@(20,r8)
+  mov.l r0,@(40,r8)
+  bra sh_load
+  mov #0,r10
+sh_away:
+  mov.l r0,@r3
+sh_off:
   mov.l @(4,r8),r0
   tst r0,r0
   bt sh_clr
@@ -1348,9 +1529,36 @@ sh_ret:
 sh_on:
   add #-1,r0
   mov.l r0,@r8
+  mov.l SH_HOLD,r9
+  tst r0,r0
+  bf sh_on1
+  bsr sh_near
+  mov #1,r4
+  tst r0,r0
+  bt sh_on2
+  mov.l @r9,r0
+  mov.l SH_900,r1
+  cmp/hs r1,r0
+  bt sh_on2
+  add #1,r0
+  mov.l r0,@r9
+  mov #1,r0
+  bra sh_on2
+  mov.l r0,@r8
+sh_on1:
+  mov #0,r0
+  mov.l r0,@r9
+sh_on2:
+  mov #1,r10
+sh_load:                ; r10: the shield is on
   mov.l @(4,r8),r0
   cmp/eq #10,r0
-  bt sh_go
+  bf sh_l1
+  tst r10,r10
+  bt sh_ret
+  bra sh_go
+  nop
+sh_l1:
   cmp/eq #9,r0
   bf sh_ask
   mov.l SH_LIST,r4
@@ -1358,10 +1566,29 @@ sh_on:
   jsr @r0
   nop
   tst r0,r0
-  bt sh_ret
+  bt sh_part
   mov #10,r0
-  bra sh_ret
+  bra sh_part
   mov.l r0,@(4,r8)
+; not all there yet: the ball's own two will do
+sh_part:
+  tst r10,r10
+  bt sh_ret1
+  mov.l @(4,r8),r0
+  mov #2,r1
+  cmp/hs r1,r0
+  bf sh_ret1
+  mov.l SH_BLIST,r4
+  mov.l SH_HAVE,r0
+  jsr @r0
+  nop
+  tst r0,r0
+  bt sh_ret1
+  bra sh_go
+  nop
+sh_ret1:
+  bra sh_ret
+  nop
 sh_ask:
   mov r0,r9
   tst r0,r0
@@ -1387,7 +1614,7 @@ sh_a4:
   bf sh_a1
   mov #24,r0
   cmp/hs r0,r3
-  bf sh_ret
+  bf sh_ret1
 sh_a3:
   mov r9,r0
   add r0,r0
@@ -1398,9 +1625,9 @@ sh_a3:
   jsr @r0
   nop
   tst r0,r0
-  bt sh_ret
+  bt sh_part
   add #1,r9
-  bra sh_ret
+  bra sh_part
   mov.l r9,@(4,r8)
 sh_go:
   mov #1,r0
@@ -1456,6 +1683,14 @@ sh_grow:
   mov #127,r1
   cmp/hi r1,r0
   bt sh_full
+  cmp/eq r1,r0
+  bf sh_g2
+; the last step only with the rose's pictures there
+  mov.l @(4,r8),r0
+  cmp/eq #10,r0
+  mov #127,r0
+  bf sh_full
+sh_g2:
   add #1,r0
   mov.l r0,@(4,r11)
   cmp/hi r1,r0
@@ -1620,6 +1855,9 @@ SH_SCORE: .word 0x228
 SH_LINK: .word 0x4000
   .align 4
 SH_G: .long sh_g
+SH_900: .long 900
+SH_HOLD: .long sh_hold
+SH_BLIST: .long sh_blist
 SH_REL: .long sh_rel
 SH_FREE: .long 0x0C06A030
 SH_LIST: .long sh_list
@@ -1899,30 +2137,22 @@ sw_meter:
   tst r1,r0
   bt sw_ret
   sts.l pr,@-r15
-  mov.l SW_COL,r1
+  mov.l SW_COL,r1       ; the full part in its own cyan
   mov.l @(4,r8),r0
   mov #127,r2
   cmp/hi r2,r0
-  bf/s sm_part
+  bf/s sm_draw
   shlr r0
-; full: it flickers between three brightnesses
+; full: it flashes white, in step with the lard meter
   mov.l SW_STEP,r2
   mov.l @r2,r2
-  mov r2,r0
-  mulu.w r2,r0
-  sts macl,r0
-  shlr r0
-  add r2,r0
-  shlr r0
-  .word 0xc903          ; and #3,r0
+  mov #7,r0
+  and r2,r0
   shll2 r0
-  mov r0,r1
-  mova SW_FLICK,r0
-  mov.l @(r0,r1),r1
-  mov #64,r0
-  bra sm_draw
-  add #8,r0
-sm_part:
+  mov r0,r2
+  mova SW_PULSE,r0
+  mov.l @(r0,r2),r1
+  mov #72,r0
 sm_draw:
   mov.l r1,@-r15
   add #8,r0             ; r0 = length of the full part
@@ -1942,6 +2172,31 @@ sm_draw:
   nop
   mov.l @r15+,r0
   mov.l @r15+,r1
+  mov.l SW_WHITE,r2
+  cmp/eq r2,r1
+  bf sm_rest
+; white: its light three times more on top, or the vines stay green
+  mov #3,r0
+sm_white:
+  mov.l r0,@-r15
+  mov.w SW_FULL,r2
+  mov #79,r6
+  mov.w SW_700,r0
+  add r0,r6
+  mov #0,r5
+  mov #2,r4
+  mov.l SW_MY,r7
+  mov r10,r3
+  mov.l SW_WHITE,r1
+  mov.l SW_ADD,r0
+  bsr sw_tint
+  nop
+  mov.l @r15+,r0
+  dt r0
+  bf sm_white
+  bra sm_end
+  nop
+sm_rest:
   mov #80,r6
   sub r0,r6
   tst r6,r6
@@ -2021,7 +2276,18 @@ SW_ALIVE: .long 0x08000000
 SW_MX1: .long 0x00020000
 SW_MX2: .long 0x009E0000
 SW_MY: .long 0x001C0000
-SW_FLICK: .long 0x808080, 0xB4B4B4, 0xE0E0E0, 0xB4B4B4
+; in the lard meter's rhythm: white while it is bright, its own cyan while it is dark
+SW_PULSE:
+  .long 0xFFFFFF
+  .long 0xFFFFFF
+  .long 0xFFFFFF
+  .long 0x808080
+  .long 0x808080
+  .long 0x808080
+  .long 0x808080
+  .long 0xFFFFFF
+SW_WHITE: .long 0xFFFFFF
+SW_ADD: .long 0x0200FFFF
 SW_OR: .long 0x0C4B790E
 SW_OY: .long 0x0C516FC6
 SW_SCR: .long 0x0C53EDE0
@@ -2036,7 +2302,9 @@ sh_g: .long 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 sh_pic: .long 0, 0, 0
 sh_rel: .long 0, 0, sh_list
 sh_list: .word SHIELDSHEETS
+sh_blist: .word BALLSHEETS
   .align 4
+sh_hold: .long 0
 
 
 ; ---------- FEVER counter: called instead of 0C0616D0 just before the frame's blitter list is closed. In
@@ -3017,67 +3285,6 @@ mcl_solo:
   bra mcl_out
   nop
 
-; mpkman: Manpuku attacks while the FEVER counter is full or Fever is on; the mode is saved when they start
-; and put back when both are over
-mpkman:
-  mov.l FX_FEV,r1
-  mov.l @r1,r0
-  tst r0,r0
-  bf mk_want
-  mov.l FX_CNT,r1
-  mov.l @r1,r0
-  mov.l FX_MAX,r2
-  cmp/hs r2,r0
-  bt mk_want
-  mov.l FX_MPK,r1
-  mov.l @r1,r0
-  tst r0,r0
-  bt mk_out
-  mov #0,r0
-  mov.l r0,@r1
-  mov.l FX_SAVE,r1
-  bra mk_set
-  mov.l @r1,r0
-mk_want:
-  mov.l FX_MPK,r1
-  mov.l @r1,r0
-  tst r0,r0
-  bf mk_out
-  mov #1,r0
-  mov.l r0,@r1
-  mov.l FX_MODE1,r1
-  mov.l @r1,r0
-  mov.l FX_SAVE,r1
-  mov.l r0,@r1
-  mov #1,r0
-mk_set:
-  mov.l FX_MODE1,r1
-  mov.l r0,@r1
-  mov.l FX_MODE2,r1
-  mov.b r0,@r1
-  mov.l FX_MODE3,r1
-  mov.b r0,@r1
-mk_out:
-  rts
-  nop
-
-; fevrules: Fever on -> set mode r0 (1 = Manpuku); Fever off -> put back the mode saved at Fever start
-fevrules:
-  mov.l FX_FEV,r1
-  mov.l @r1,r1
-  tst r1,r1
-  bf fr_set
-  mov.l FX_SAVE,r1
-  mov.l @r1,r0
-fr_set:
-  mov.l FX_MODE1,r1
-  mov.l r0,@r1
-  mov.l FX_MODE2,r1
-  mov.b r0,@r1
-  mov.l FX_MODE3,r1
-  rts
-  mov.b r0,@r1
-
 ; scatter: r4 = item, r5 = 0 right / 1 left. Random pop-up (+52) and sideways (+56) speed. Keeps r8-r13.
 scatter:
   sts.l pr,@-r15
@@ -3115,13 +3322,8 @@ FX_BREQ: .long 0x0C04F868
 FX_GRACE: .long 0x0C04F86C
 FX_KIND: .long 0x0C04F88C
 FX_EFIRST: .long 0x0C04F894
-FX_MPK: .long 0x0C04F874
 FX_FADE: .long 0x0C04F878
 FX_SWIN: .long 0x0C04F87C
-FX_MODE1: .long 0x0C4EAC3C
-FX_MODE2: .long 0x0C48227F
-FX_MODE3: .long 0x0C516FDC
-FX_SAVE: .long 0x0C04F860
 FX_CHAIN: .long 0x0C53F4A4
 FX_RAND: .long 0x0C06B450
 FX_RMASK: .long 0x0000FFFF
@@ -3438,145 +3640,6 @@ SW_VMIN: .long 0x00020000
 SW_HOFF: .long 0x00020000
 SW_HMASK: .long 0x0001FFFF
 SW_HALF: .long 0x0C04F9F8
-
-; dblb: double enemy bullets while the FEVER counter is full or Fever is on (until the counter is back at 0).
-; Every new bullet in the main list gets a twin about 8 degrees off and 15% slower. +64 of a bullet marks it as
-; seen (0 on every slot the game frees). On the first active step the bullets already there are only marked.
-dblb:
-  mov.l DB_CNT,r0
-  mov.l @r0,r0
-  mov.l DB_MAX,r1
-  cmp/hs r1,r0
-  bt db_on
-  mov.l DB_FEV,r0
-  mov.l @r0,r0
-  tst r0,r0
-  bf db_on
-  mov.l DB_ACT,r1
-  mov #0,r0
-  rts
-  mov.l r0,@r1
-db_on:
-  sts.l pr,@-r15
-  mov.l DB_ACT,r1
-  mov.l @r1,r10
-  mov #1,r0
-  mov.l r0,@r1
-  mov.l DB_POOL,r8
-  mov #0,r9
-db_l:
-  mov r8,r7
-  add #64,r7
-  mov.l @r8,r0
-  tst r0,r0
-  bf db_live
-  bra db_n
-  mov.l r0,@r7
-db_live:
-  mov.l @r7,r0
-  tst r0,r0
-  bf db_n
-; not a laser's muzzle flash (kinds 31-38): +64 is its counter there, and marked it would never switch the laser on
-  mov.l @(8,r8),r0
-  add #-31,r0
-  mov #7,r1
-  cmp/hi r1,r0
-  bf db_n
-  mov #1,r0
-  mov #1,r0
-  mov.l r0,@r7
-  tst r10,r10
-  bt db_n
-  bsr dbclone
-  nop
-db_n:
-  add #1,r9
-  mov.w DB_N,r0
-  cmp/hs r0,r9
-  bf/s db_l
-  add #92,r8
-  lds.l @r15+,pr
-  rts
-  nop
-
-; dbclone: r8 = bullet, r9 = its index. Copies it into the next free slot of the same part of the list
-; (0-383, 384-511, 512-1535) and turns the copy: vx' = 27/32 vx - vy/8, vy' = vx/8 + 27/32 vy
-; (velocity at +40/+44: about 8 degrees and 0.85x the speed).
-dbclone:
-  mov r9,r2
-  mov.w DB_P1,r0
-  cmp/hs r0,r9
-  bf dc_e
-  mov.w DB_P2,r0
-  cmp/hs r0,r9
-  bf dc_e
-  mov.w DB_N,r0
-dc_e:
-  mov r8,r3
-dc_s:
-  add #1,r2
-  cmp/hs r0,r2
-  bt dc_out
-  add #92,r3
-  mov.l @r3,r1
-  tst r1,r1
-  bf dc_s
-  mov r8,r4
-  mov r3,r5
-  mov #23,r6
-dc_cp:
-  mov.l @r4+,r1
-  mov.l r1,@r5
-  dt r6
-  bf/s dc_cp
-  add #4,r5
-  mov r3,r7
-  add #64,r7
-  mov #1,r0
-  mov.l r0,@r7
-  mov.l @(40,r3),r4
-  mov.l @(44,r3),r5
-  mov r4,r6
-  add r6,r6
-  add r4,r6
-  mov r6,r1
-  shll2 r1
-  add r1,r1
-  add r1,r6
-  mov #-5,r1
-  shad r1,r6
-  mov r5,r7
-  mov #-3,r1
-  shad r1,r7
-  sub r7,r6
-  mov.l r6,@(40,r3)
-  mov r5,r6
-  add r6,r6
-  add r5,r6
-  mov r6,r1
-  shll2 r1
-  add r1,r1
-  add r1,r6
-  mov #-5,r1
-  shad r1,r6
-  mov r4,r7
-  mov #-3,r1
-  shad r1,r7
-  add r7,r6
-  mov.l r6,@(44,r3)
-dc_out:
-  rts
-  nop
-  .align 4
-DB_CNT: .long 0x0C04F834
-DB_MAX: .long 10000
-DB_FEV: .long 0x0C04F838
-DB_ACT: .long 0x0C04F884
-DB_POOL: .long 0x0C4C371C
-DB_N: .word 1536
-DB_P1: .word 384
-DB_P2: .word 512
-  .align 4
 
 ; ---------- timer: find timed boss/midboss, draw seconds remaining ----------
 timer:
@@ -4322,9 +4385,12 @@ def main():
     sites = patch_sites(open(RAM_DUMP, 'rb').read() if RAM_DUMP else None)
     cell_top = 0x0C483A50 + (MENU_COL * 30 + MENU_ROW) * 4
     dirty_bottom = 0x0C4EAC98 + (MENU_COL - 4) * 8
-    body = SRC.replace('RINGSHEET', hex(pink_sweets.TALK_SHEET + 2)).replace('RINGFRAMES', ', '.join('1, 0x%x, 0xf8f8, 0x0f0f, 0' % (168 << 8 | 16 * i) for i in range(16)) + ''.join(', 1, 0x%x, 0xf8f8, 0x0f0f, 0' % (184 << 8 | 16 * i) for i in range(8))).replace('BLOBSRC', hex(0x80000000 | pink_sweets.BLOB_ROM)).replace('BLOBDST', hex(BOSS['org'])).replace('BLOBLONGS', str(BOSS['longs'])).replace('BLOBLOAD', hex(BOSS['load'])).replace('BOSSRAMN', str((boss_port.RES - boss_port.SHADOW) // 4)).replace('BOSSRAM', hex(boss_port.SHADOW)).replace('MATSFLAG', hex(boss_port.FLAG)).replace('SHADOWREC', hex(boss_port.SHADOW)).replace('CELL_TOP', hex(cell_top)).replace('DIRTY_BOTTOM', hex(dirty_bottom)).replace('#ARROW', f'#{ARROW}')
+    body = SRC.replace('KNIFESHEET', hex(pink_sweets.TALK_SHEET + 1)).replace('KNIFEFRAMES', ', '.join('1, 0x%x, 0xf8f8, 0x0f0f, 0' % (x << 8 | y) for x, y in pink_sweets.KNIFE_CELLS)).replace('KNSTEP', '7').replace('KNALPHA', '0xC0C0').replace('RINGSHEET', hex(pink_sweets.TALK_SHEET + 2)).replace('RINGFRAMES', ', '.join('1, 0x%x, 0xf8f8, 0x0f0f, 0' % (168 << 8 | 16 * i) for i in range(16)) + ''.join(', 1, 0x%x, 0xf8f8, 0x0f0f, 0' % (184 << 8 | 16 * i) for i in range(8))).replace('BLOBSRC', hex(0x80000000 | pink_sweets.BLOB_ROM)).replace('BLOBDST', hex(BOSS['org'])).replace('BLOBLONGS', str(BOSS['longs'])).replace('BLOBLOAD', hex(BOSS['load'])).replace('BOSSRAMN', str((boss_port.RES - boss_port.SHADOW) // 4)).replace('BOSSRAM', hex(boss_port.SHADOW)).replace('MATSFLAG', hex(boss_port.FLAG)).replace('SHADOWREC', hex(boss_port.SHADOW)).replace('CELL_TOP', hex(cell_top)).replace('DIRTY_BOTTOM', hex(dirty_bottom)).replace('#ARROW', f'#{ARROW}')
     body = (body.replace('TALKING', hex(BOSS['talking'])).replace('TALKROWS', str(len(BOSS['talk'])))
             .replace('TALKSHEETS', ', '.join(hex(pink_sweets.TALK_SHEET + i) for i in range(pink_sweets.TALK_SHEETS)))
+            .replace('BALLSHEETS', '%#x, %#x, 0' % (pink_sweets.BALL_SHEET, pink_sweets.BALL_SHEET + 1))
+            .replace('SPAWNPLACES', ', '.join('%#x' % BOSS['spawns'][i] for i in (0, 1, 2, 4, 6)))
+            .replace('BETWEENPLACES', ', '.join('%#x' % BOSS['spawns'][i] for i in (2, 3, 4, 5)))
             .replace('SHIELDSHEETS', ', '.join(hex(v) for v in (pink_sweets.BALL_SHEET, pink_sweets.BALL_SHEET + 1, *range(pink_sweets.ROSE_SHEET, pink_sweets.ROSE_SHEET + 7), 0)))
             .replace('TALKTABLE', ''.join('  .word ' + ', '.join(hex(v) for v in (r[0], r[1], *(w for a, b, c, d in r[2:] for w in (a << 8 | b, c << 8 | d)))) + chr(10) for r in BOSS['talk'])))
     tint = lambda t: '0x%08x' % (t[0] << 16 | t[1] << 8 | t[2])

@@ -34,7 +34,7 @@ BOSSES = [
     dict(name='stage 1 robot', hush=1, limits=[(1,1,3600,[1]),(1,3,5400,[1])], keep=[0x0c453ab0], voice=0xB6, org=AREA[0], type=0x39, roots=[0x0c0a4710, 0x0c0a4b70, 0x0c0a4d40, 0x0c0a55b0], parts=0x0c118810, sheets=0x0c117644,
          data=[[0x0c0f6d60, 0x0c0f6fe0], [0x0c117600, 0x0c118c00], [0x0c316790, 0x0c317ae0]], slots=11, first=0x64c, pic=[0x660, 0x661, 0x662, 0x663],
          person=[0x0c2f8800, 0x0c2f880a], layer=None, boom=None, mirror=0),
-    dict(name='stage 2 tank', hush=1, clock=0x58, limits=[(0,1,8100,[0]),(0,3,7200,[0])], keep=[0x0c453ab0], voice=0xB7, org=AREA[1], type=0x54, roots=[0x0c0a6b40, 0x0c0a71a0, 0x0c0a73b0, 0x0c0a7d90], parts=0x0c1191e4, sheets=0x0c118b34,
+    dict(name='stage 2 tank', hush=1, knives=1, clock=0x58, limits=[(0,1,8100,[0]),(0,3,7200,[0])], keep=[0x0c453ab0], voice=0xB7, org=AREA[1], type=0x54, roots=[0x0c0a6b40, 0x0c0a71a0, 0x0c0a73b0, 0x0c0a7d90], parts=0x0c1191e4, sheets=0x0c118b34,
          data=[[0x0c0f6dc0, 0x0c0f6f00], [0x0c118b30, 0x0c1199c0], [0x0c317ae0, 0x0c31b1c0]], slots=31, first=0x664,
          pic=[0x660, 0x661, 0x662, 0x67f], person=[0x0c2f8814, 0x0c2f881e], layer=1, boom=0x0c0a81f8, mirror=0),
     dict(name='stage 3 first', limits=[(0,1,7200,[0]),(0,3,10800,[0])], voice=0xB8, org=ORG3A, type=0x2c, roots=[0x0c0b73b0, 0x0c0b7e60, 0x0c0b8040, 0x0c0b8e80], parts=0x0c11ffac, sheets=0x0c11f0a0,
@@ -64,7 +64,7 @@ BOSSES = [
          (0x8c7efba0, 0x8c7f0b50), (0x8c7f15f0, 0x8c7f3080)], type=0x24,     # (gaps in both mirrors: each block runs where it fits)
          roots=[0x0c0bb770, 0x0c0bc220, 0x0c0bc420, 0x0c0bd2d0], parts=0x0c121a98, sheets=0x0c1207e8, nums={0x1cb: 0x6e2},
          data=[[0x0c10cb80, 0x0c10cb90], [0x0c0f6d60, 0x0c0f6fe0], [0x0c0f73e0, 0x0c0f7600], [0x0c1207e0, 0x0c1222c0], [0x0c3302d0, 0x0c334880]], slots=0x30, first=0x6e3,
-         pic=[0x660, 0x661, 0x662, 0x67f, 0x6ab], who=5, laser=1, lasdelta=1, person=[0x0c2f8814, 0x0c2f881e], layer=None, boom=None, mirror=0, adplen=0xe00, bigfirst=1, hush=1, yells=[0x65, 0x6c, 0x68], frames=[0x0c631060, 0x0c631970],
+         pic=[0x660, 0x661, 0x662, 0x67f, 0x6ab], who=5, laser=1, lasdelta=1, person=[0x0c2f8814, 0x0c2f881e], layer=None, boom=None, mirror=0, adplen=0xe00, bigfirst=1, hush=1, yells=[0x65, 0x6c, 0x68], waitat=[0x0c0bce70], frames=[0x0c631060, 0x0c631970],
          extras=[dict(type=0x04, roots=[0x0c0da250, 0x0c0da550, 0x0c0871a0], parts=0x0c12a584, nparts=5, sheets=0x0c12a57e,
                       data=[[0x0c12a570, 0x0c12a5e0], [0x0c352460, 0x0c3545e0]], nums={0xd0: 0x703}),
                  dict(type=0x19, roots=[0x0c09a030, 0x0c099ae0, 0x0c09a1e0], parts=0x0c115594, nparts=5, sheets=0x0c115290,
@@ -78,7 +78,37 @@ BOSSES = [
 LAST = 0x0c7e0900       # per enemy slot: the laser count last handed to the game ('lasdelta')
 
 
+class Used(dict):
+    """Labels of the adapters; remembers which ones were asked for."""
+    def __init__(s, d): dict.__init__(s, d); s.used = set()
+    def __getitem__(s, k): s.used.add(k); return dict.__getitem__(s, k)
+
+
+def prune(src, used):
+    """The adapters without the routines and constants that nothing reaches from the labels in `used`."""
+    parts = re.split(r'^(?=[A-Za-z_]\w*:)', src, flags=re.M)
+    name = [None] + [x[:x.index(':')] for x in parts[1:]]
+    at = {k: i for i, k in enumerate(name)}
+    todo, keep = [at[k] for k in used], {0}
+    while todo:
+        i = todo.pop()
+        if i in keep: continue
+        keep.add(i)
+        text = re.sub(r';.*', '', parts[i][parts[i].index(':') + 1:])
+        todo += [at[w] for w in re.findall(r'[A-Za-z_]\w*', text) if w in at]
+        l = [x.strip() for x in text.split('\n') if x.strip() and not x.strip().startswith('.align')]
+        ends = l and re.match(r'\.(long|word|byte)\b', l[-1]) or len(l) > 1 and re.match(r'(rts|bra|jmp|braf)\b', l[-2])
+        if not ends and i + 1 < len(parts): todo.append(i + 1)      # runs on into the next one
+    return ''.join(x if i in keep else ''.join(re.findall(r'^  \.align[^\n]*\n', x, re.M)[:1]) for i, x in enumerate(parts))
+
+
 def convert_boss(D, c):
+    """convert_boss_all without the adapters this boss doesn't use."""
+    used = convert_boss_all(D, c, None)[1]['used']
+    return convert_boss_all(D, c, used)
+
+
+def convert_boss_all(D, c, only):
     """D: Pink Sweets main RAM from pink_sweets.ps_image. Returns (code and data at c['org'], info, ranges copied)."""
     class Mem:
         def u16(s,a): return struct.unpack_from('>H',D,a-B)[0]
@@ -350,6 +380,39 @@ exf{i}:
     bombrun='  bsr bombs\n  nop\n' if c['type']==0x24 else ''
     # the last boss: his music stops dead (the game's own stop, channel 0) as he is destroyed, so his last words are heard without it
     ringcode=''
+    REPL[0x0c0e9b10]='shot3'
+    if c.get('knives'):     # her volleys of four: this game's bullet of the same kind is a blue rod. It flies the same way, so it only gets
+        # the picture and the pink streak of Pink Sweets' knife (knupd in build.py), by way of the game's bullet code
+        REPL[0x0c0e9b10]='knives'
+        ringcode='''knives:                    ; kind, x, y, angle, speed
+  mov r4,r0
+  cmp/eq #2,r0
+  bf shot3
+  sts.l pr,@-r15
+  mov.l @(4,r15),r0
+  mov.l r0,@-r15
+  bsr shot3
+  nop
+  add #4,r15
+  tst r0,r0
+  bt kf9
+  mov.l KFL,r1             ; its three pieces
+  mov.l KFT,r2
+  mov #3,r3
+kf1:
+  mov.l @r1+,r0
+  mov.l r2,@(4,r0)
+  dt r3
+  bf kf1
+  mov #1,r0
+kf9:
+  lds.l @r15+,pr
+  rts
+  nop
+  .align 4
+KFL: .long 0x0C63FCF8
+KFT: .long 0x0C0D38C4
+'''
     if c.get('rings'):      # Pink Sweets' ring bullets and plasma balls: this game has neither (its own bullet 4 is a brown needle). They start as that
         # bullet (flash, flight, cancelling) and get a routine that shows their own pictures (ringupd, plasupd in build.py), by way of the
         # game's bullet code: bguard and Fever's clean-up only know that
@@ -1869,7 +1932,8 @@ MIS: .long 0x0C0D0AA0
     SRC=SRC.replace('VOICETK',hex(RES+24))
     asm=SRC.replace('VOICEFN',hex(RES)).replace('VOICEGO',hex(RES+4)).replace('VOICEID',hex(vid[0]))
     for X in XS: asm=re.sub(r'\bXSHEETS%d\b'%X['n'],hex(X['at']-2),asm)
-    acode,lab=Asm(ADP|ADPM).assemble(asm)
+    if only: asm=prune(asm,only)
+    acode,lab=Asm(ADP|ADPM).assemble(asm); lab=Used(lab)
     if GAPS: assert len(acode)<=ADPLEN,('adapters need',hex(len(acode)))
     else:
         end=ADP+len(acode); SHEETS=(end+15)&~15; end=SHEETS+2*len(SL)+4
@@ -1885,7 +1949,7 @@ MIS: .long 0x0C0D0AA0
                 if p in done: continue
                 done.add(p); x=g.u32(p)
                 if 0x0c000000<=x<0x0d000000:
-                    r=lab['portrait'] if (f,x)==(KILL,0x0c094990) else lab['killboom'] if p==c['boom'] else rel(x)
+                    r=lab['portrait'] if (f,x)==(KILL,0x0c094990) else lab['killboom'] if p==c['boom'] else RES+36 if p in c.get('waitat',()) else rel(x)
                     if r is None: unk[x]+=1
                     else: struct.pack_into('>I',img,new(p)-ORG,r)
             if w>>12==0xb:
@@ -1909,7 +1973,7 @@ MIS: .long 0x0C0D0AA0
     # portrait tables: 4 part rows (16), frame lists (8 per frame), sprites with sheet numbers cut down to the 4 used, sheet list
     def u16s(a,n): return [g.u16(a+2*i) for i in range(n)]
     # nothing may still point into Pink Sweets: check every long the copied code loads, followed or not
-    OURS={v for v in REPL.values() if isinstance(v,int)}|set(GAMEVAR.values())
+    OURS={v for v in REPL.values() if isinstance(v,int)}|set(GAMEVAR.values())|{RES+36 for _ in c.get('waitat',())}
     for a,b,n in MAP[:len(bl)]:
         for x in range(n,n+b-a,2):
             w=struct.unpack_from('>H',img,x-ORG)[0]
@@ -1931,7 +1995,7 @@ MIS: .long 0x0C0D0AA0
     assert not unk, 'unresolved addresses: '+str([hex(x) for x in unk])
     row=[lab['init'],PARTS if XS else new(c['parts']),SHEETS,lab['upd'],lab['kill'],lab['spawn'],lab['spawn'],0]
     code=[(V(a),V(a)+b-a) for a,b,n in MAP[:len(bl)]]+[(ADP|ADPM,(ADP|ADPM)+len(acode))]
-    info=dict(name=c['name'],limits=c['limits'],clock=c.get('clock',0xa0),stop=end,code=code,sheets=SL,etype=ETYPE,row=row,picrow=picrow,upd=lab['upd'],spawn=lab['spawn'],kill=lab['kill'],adapters=len(acode),left=left,flips=flips)
+    info=dict(name=c['name'],limits=c['limits'],clock=c.get('clock',0xa0),stop=end,code=code,sheets=SL,etype=ETYPE,row=row,picrow=picrow,upd=lab['upd'],spawn=lab['spawn'],kill=lab['kill'],adapters=len(acode),left=left,flips=flips,used=lab.used)
     copies=[(n-ORG,a-B,b-a) for a,b,n in MAP[:len(bl)+len(DATA)]]
     p=PB+0x50+8*19
     for k,a in enumerate(PIC):
@@ -1965,7 +2029,7 @@ ENDINGS = [
     (0x0C114CB4, ''.join('0,0xff37,%#x, ' % t for t in DROP4) + '0,0xff0c,0xb, 0,0xff0c,0xa, 0,0xff0c,0x55, 0,0xff38,0x2e, 0,0xff0c,0x52, 0,0xff0b, 0,0xff04,90, 0,0x55,0x200, 0,0xff0b, '),
     (None, '0,0xff04,90, 0,0x52,0x200, 0,0xff0b, 0,0xff04,90, 0,0xff16, 0,0xff11,0x1c20, 0,0xff05,0, 0,0xff06, 0,0xff00, 0x7fff'),
     # stage 5: also the bombs (01) and the blue ball's sparks and rubble (FF24: effects 13, 16)
-    (0x0C1161EE, ''.join('0,0xff37,%#x, ' % t for t in DROP5) + '0,0xff0c,%#x, ' % EARLY5 + '0,0xff0b, ' + ''.join('0,0xff37,%#x, ' % t for t in DROP5B) + '0,0xff0c,0x55, 0,0xff0c,0x1, 0,0xff38,0x2e, 0,0xff24,0x13, 0,0xff24,0x16, 0,0xff04,130, 0,0x55,0x200, ' + TAIL),
+    (0x0C1161EE, ''.join('0,0xff37,%#x, ' % t for t in DROP5) + '0,0xff0c,%#x, ' % EARLY5 + '0,0xff0b, ' + ''.join('0,0xff37,%#x, ' % t for t in DROP5B) + '0,0xff0c,0x55, 0,0xff0c,0x1, 0,0xff38,0x2e, 0,0xff24,0x13, 0,0xff24,0x16, 0,0xff04,120, 0,0xff04,10, 0,0x55,0x200, ' + TAIL),
 ]
 
 EARLY_BOSS = len(ENDINGS) - 1
@@ -1980,7 +2044,9 @@ def resident(parts, rom):
         dirs += '  .long %s, ending%d, %#x, %d, %#x, %#x, %s\n' % ('swap%d' % i if pos is None else hex(pos), i, 0x80000000 | rom[i], len(blob) // 4,
                 BOSSES[i]['org'], ROWS + 32 * info['etype'], '%#x, stub%d' % (ROWS + 32 * parts[i + 1][1]['etype'], i + 1) if follows else '%#x, stub_early' % (ROWS + 32 * EARLY5) if i == EARLY_BOSS else '0, 0')
         dirs += '  .long ' + ', '.join('%#x' % v for v in info['row'] + info['picrow']) + '\n'
-        ends += 'ending%d: .word %s\n' % (i, text.rstrip(', '))
+        # spawnN: where the script stands during the last pause before the boss (build.py loads the shield's pictures then)
+        a, b = re.fullmatch(r'(.*0,0xff04,\d+, )(0,0x5[245],0x[23]00, .*)', text).groups()
+        ends += 'ending%d: .word %s\nspawn%d: .word %s\n' % (i, a.rstrip(', '), i, b.rstrip(', '))
         if follows: ends += 'swap%d: .word 0,0xff0b,0x7fff\n' % (i + 1)
         if i == EARLY_BOSS:
             stubs += 'stub_early: .long nothing, %#x, %#x, nothing, nothing, nothing, nothing, 0\n' % (info['row'][1], info['row'][2] + 2 * (sum(not x & 0x800 for x in info['sheets']) - EARLY5N))
@@ -1997,7 +2063,8 @@ def resident(parts, rom):
 ; later, in `voicego` (every frame of the portrait). `line` is for what a boss says in the fight: if it's still talking, the
 ; next line waits (one, the latest). `linego` (every frame of the fight) starts it; the last entry drops it (the boss is
 ; destroyed). Entries +8 to +20: the boss changes phase, starts, arrives, is out of time (says nothing). Pink Sweets' bosses stand still until
-; their first and third line have been said; here only the second stage 3 boss does, at a phase change ('waits').
+; their first and third line have been said; here only the second stage 3 boss does, at a phase change ('waits'),
+; and the last boss's head once it has come off ('waitat': the call that waits).
   bra voice
   nop
   bra voicego
@@ -2540,5 +2607,5 @@ def convert(D):
     rec = struct.pack('>IHH', len(img), len(copies), len(runs)) + b''.join(struct.pack('>3I', *x) for x in copies)
     rec += b''.join(struct.pack('>IH', a, b-a) + img[a:b] for a, b in runs)
     assert pink_sweets.build_blob(D, rec) == img
-    info = dict(org=RES, longs=size//4, load=lab['load'], bosswait=lab['bosswait'], cardmus=lab['cardmus'], talking=lab['talking'], talk=talk, bosses=[d[1] for d in done], at=at)
+    info = dict(org=RES, longs=size//4, load=lab['load'], bosswait=lab['bosswait'], cardmus=lab['cardmus'], talking=lab['talking'], spawns=[lab['spawn%d' % i] for i in range(len(ENDINGS))], talk=talk, bosses=[d[1] for d in done], at=at)
     return img, info, rec

@@ -19,7 +19,7 @@ python3 build.py mmpork.zip mmpork_patched.zip --god 435A07DE.zip --pink pinkswt
 python3 update_patchers.py mmpork.zip mmpork_patched.zip
 ```
 
-`mmpork.zip` must hold the original `u4` (CRC `d06cfa42`). Build 100 gives `u4` CRC `25c81265`; the patchers save it as `matsuri_u4`. u2 gets 205 more sheets (CRC `20a11971`) and u23 35 voices (CRC `2474a2f0`).
+`mmpork.zip` must hold the original `u4` (CRC `d06cfa42`). Build 104 gives `u4` CRC `a8438e69`; the patchers save it as `matsuri_u4`. u2 gets 205 more sheets (CRC `be1e683d`) and u23 35 voices (CRC `2474a2f0`).
 
 The FEVER counter digits sit at u4 0x1F3800, right after the 14 KB code area (16,320 bytes: the 10 digits and a glow image per digit, all in 24 px wide rows, as the blitter upload width must be a multiple of 8). The game draws them by appending, just before each frame's blitter list is closed (literal 0C062748), draws of the digits' glows (additive) and then of the digits (tinted). The 10 digits and 10 glows are kept in an unused corner of VRAM (digits at x 7000, glows at x 7024, from y 3856); all are uploaded when the counter appears, then one per frame in turn.
 

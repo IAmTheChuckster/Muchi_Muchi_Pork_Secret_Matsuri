@@ -146,6 +146,7 @@ def patch_sites(ram):
         (0x0C062748, 0x0C0616D0, 'fevnum'),      # list close: call before padding -> FEVER counter (build 66)
         (0x0C086DC0, 0x55817A01, '0xD5027A01'),  # bullet loop: the bullet's routine is called through bguard
         (0x0C086DCC, 0x00090009, 'bguard'),      #   literal in unreachable padding
+        (0x0C0D4A84, 0x00090009, 0xD001402B), (0x0C0D4A8C, 0x00090009, 'ringupd'), (0x0C0D48D4, 0x00090009, 0xD001402B), (0x0C0D48DC, 0x00090009, 'plasupd'),    # ring bullets: a way in from the bullet code (padding)
         (0x0C0D49C4, 0x0C087280, 'dir63'),       # needles (bullet kind 4): picture by direction, wrapped to a full circle
         (0x0C0DA004, 0x4C5C0C7C, '0x4C5C0C64'),  # laser kinds 10 and 14: the loader fetched hit picture 45, their code draws 46 (a white square)
         (0x0C0DA008, 0x7C6C0C7C, '0x7C6C0C64'),
@@ -171,6 +172,10 @@ def patch_sites(ram):
         (0x0C07FBB4, 0xE32D3236, '0xE32E3236'),
         (0x0C07FC14, 0xE22D3626, '0xE22E3626'),
         (0x0C0E2204, 0x0C0771A0, L(BOSS['bosswait'])),        # stage command FF0B (wait for the boss): MATSURI goes on to our ending
+        (0x0C0E222C, 0x0C076CC0, 'cardhold'),                  # script command FF15 (a boss's opening): the boss waits for a card held back
+        (0x0C0E21E0, 0x0C092930, 'bd_make'), (0x0C0D8150, 0x0C088CC0, 'boomsnd'),                   # script command FF02 (final COMPLETE board): notes that it is up
+        # start of the explosion maker: none while that board is up (three words of code: load, jump, our address)
+        (0x0C0D7FC0, 0x2F86E00C, 0xD001402B), (0x0C0D7FC4, 0x2F966863, 0x00090009), (0x0C0D7FC8, 0x2FA60507, 'boardhush'),
         (0x0C0957C4, 0x0C076CA0, L(BOSS['cardmus'])),         # end card of a boss: no music fade when a Pink Sweets boss follows
         # hit flash of a scaled enemy: its scale comes through the picture's own scale pointer (+24), as in the normal drawing, and is
         # never below 1/8. The game reads it from the enemy's record (+60), which the Pink Sweets bosses don't use: whatever was left
@@ -438,6 +443,73 @@ bg_off:
   rts
   mov.l r0,@r4
 BG_HI: .word 0x0C0D
+  .align 4
+
+; ---------- ringupd: the ring bullets of the second Pink Sweets boss of stage 3 (r4 = bullet): this game's bullet 4, with the
+; 16 ring frames of Pink Sweets, one per step, once its flash is over ----------
+plasupd:                   ; the same for its plasma balls: 8 frames
+  bra rg0
+  mov #7,r7
+ringupd:
+  mov #15,r7
+rg0:
+  mov.l r8,@-r15
+  mov.l r9,@-r15
+  mov.l r10,@-r15
+  sts.l pr,@-r15
+  mov r4,r8
+  mov r7,r10
+  mov.l @(12,r4),r9
+  mov.l RGO,r0
+  jsr @r0
+  nop
+  mov.l @r8,r0
+  tst r0,r0
+  bt rg9
+  mov.l @(12,r8),r0
+  tst r0,r0
+  bf rg9
+  tst r9,r9
+  bf rg1                    ; the first step after the flash: frame 0
+  mov.l @(20,r8),r0
+  add #1,r0
+  and r10,r0
+rg1:
+  mov.l r0,@(20,r8)
+  mov r0,r1
+  shll2 r1
+  add r0,r1
+  add r1,r1
+  mov.l RGF,r0
+  add r0,r1
+  mov.l RGH,r0
+  mov #15,r2
+  cmp/eq r2,r10
+  bt rg2
+  add #80,r1                ; past the 16 ring frames
+  add #80,r1
+  add #20,r0
+rg2:
+  mov.l r1,@(32,r8)
+  mov.l r0,@(36,r8)
+  mov.l RGS,r0
+  add #-2,r0
+  mov.l r0,@(44,r8)
+rg9:
+  lds.l @r15+,pr
+  mov.l @r15+,r10
+  mov.l @r15+,r9
+  rts
+  mov.l @r15+,r8
+  .align 4
+RGO: .long 0x0C0D4920
+RGF: .long ringfr
+RGH: .long ringhit
+RGS: .long ringsh
+ringsh: .word RINGSHEET, 0
+ringhit: .word 4, 0, 4, 0, 0, 0, 0, 0, 0, 0      ; half height, half width, two offsets, the next box (none): size of the part that hits, as in Pink Sweets (0C12E858)
+  .word 3, 0, 3, 0, 0, 0, 0, 0, 0, 0      ; the plasma ball's (0C12E72C)
+ringfr: .word RINGFRAMES
   .align 4
 
 ; ---------- dir63: kind 4 needles turn into their long form (r4 = bullet, 0C0D496E). The game works out the picture
@@ -4039,6 +4111,141 @@ LT_COLOR: .long 0x80808000
 LT_SHAD: .long SHADOWREC
 LT_SHON: .long sh_g
 LT_FCOUNT: .long 0x0C4857C4   ; gameplay update-step counter (stops while paused); was 0C516FD0
+; ---- script command FF15 (opening of a regular boss: villain's card and dialogue). The game holds the card back while medals are on
+; the screen (lard makes lots of them), and stage 1's boss, already there, then rose without waiting. In the MATSURI modes a card
+; held back counts as an opening under way, so the boss stays parked until the opening is over ----
+cardhold:
+  sts.l pr,@-r15
+  mov.l CHO,r0
+  jsr @r0
+  nop
+  tst r0,r0
+  bf ch9
+  mov.l CHF,r1
+  mov.l @r1,r1
+  tst r1,r1
+  bt ch9
+  mov.l CHW,r1
+  mov #1,r2
+  mov.b r2,@r1
+ch9:
+  lds.l @r15+,pr
+  rts
+  nop
+  .align 4
+CHO: .long 0x0C076CC0
+CHF: .long MATSFLAG
+CHW: .long 0x0C4EAC94
+; ---- the explosion maker 0C0D7FC0. While the final COMPLETE board is up, the last boss's remains are cleared away in the dark
+; with one more explosion, right over the voice: none there, as only the chime and the voice belong to the board ----
+boardhush:
+  mov.l BHB,r1
+  mov.l @r1,r0
+  tst r0,r0
+  bt bh1
+  mov.l BHS,r2
+  mov.l @r2,r0
+  cmp/eq #10,r0
+  bt bh2
+  mov #0,r0
+  mov.l r0,@r1
+bh1:
+  mov.l r8,@-r15
+  mov #12,r0
+  mov.l r9,@-r15
+  mov r6,r8
+  mov.l r10,@-r15
+  mov.l BHO,r1
+  jmp @r1
+  .word 0x0507            ; mul.l r0,r5
+bh2:
+  rts
+  mov #0,r0
+  .align 4
+BHB: .long boardup
+BHS: .long 0x0C48F598
+BHO: .long 0x0C0D7FCC
+boardup: .long 0
+; the sound of the wreck's explosions (0C0D8090 asks for it on every step): silent while the board is up
+boomsnd:
+  mov.l BMB,r1
+  mov.l @r1,r0
+  tst r0,r0
+  bt bm1
+  mov.l BMS,r2
+  mov.l @r2,r0
+  cmp/eq #10,r0
+  bt bm2
+bm1:
+  mov.l BMO,r0
+  jmp @r0
+  nop
+bm2:
+  rts
+  mov #0,r0
+  .align 4
+BMB: .long boardup
+BMS: .long 0x0C48F598
+BMO: .long 0x0C088CC0
+; ---- script command FF02 (the COMPLETE board of the last ending): in the MATSURI modes it notes that the board is up, for
+; boardhush. The chime and the girl's line come from the game; on the real board there is no tune (build 101 and 102 played one) ----
+bd_make:
+  sts.l pr,@-r15
+  mov.l BDO,r0
+  jsr @r0
+  nop
+  tst r0,r0
+  bt bd9
+  mov.l BDF,r1
+  mov.l @r1,r1
+  tst r1,r1
+  bt bd9
+  mov.l BDM,r1
+  mov #1,r0
+  mov.l r0,@r1
+  mov.l r8,@-r15            ; the last explosions (sounds 6D-71) ring on for four seconds, over the chime: stop their channels here
+  mov.l r9,@-r15
+  mov.l BDC,r8              ; per channel: priority, sound number (kept by the game's sound routine)
+  mov #1,r9
+bd1:
+  add #8,r8
+  mov.b @(1,r8),r0
+  add #-0x6d,r0
+  mov #4,r1
+  cmp/hi r1,r0
+  bt bd2
+  mov.l BDS,r0
+  jsr @r0
+  mov r9,r4
+  mov #0,r0
+  mov.b r0,@r8
+bd2:
+  add #1,r9
+  mov #8,r0
+  cmp/eq r0,r9
+  bf bd1
+  mov.l BDQ,r1              ; and forget the ones asked for in the last frame, which would start now
+  mov #0,r0
+  mov #5,r9
+bd3:
+  mov.b r0,@r1
+  dt r9
+  bf/s bd3
+  add #6,r1
+  mov.l @r15+,r9
+  mov.l @r15+,r8
+  mov #1,r0
+bd9:
+  lds.l @r15+,pr
+  rts
+  nop
+  .align 4
+BDO: .long 0x0C092930
+BDF: .long MATSFLAG
+BDM: .long boardup
+BDC: .long 0x0C4EAC54
+BDQ: .long 0x0C514FB9        ; state of request 6D (0C514D2B + 6 per sound)
+BDS: .long 0x0C05FED8        ; stop channel r4
 '''
 
 def main():
@@ -4054,7 +4261,7 @@ def main():
     sites = patch_sites(open(RAM_DUMP, 'rb').read() if RAM_DUMP else None)
     cell_top = 0x0C483A50 + (MENU_COL * 30 + MENU_ROW) * 4
     dirty_bottom = 0x0C4EAC98 + (MENU_COL - 4) * 8
-    body = SRC.replace('BLOBSRC', hex(0x80000000 | pink_sweets.BLOB_ROM)).replace('BLOBDST', hex(BOSS['org'])).replace('BLOBLONGS', str(BOSS['longs'])).replace('BLOBLOAD', hex(BOSS['load'])).replace('BOSSRAMN', str((boss_port.RES - boss_port.SHADOW) // 4)).replace('BOSSRAM', hex(boss_port.SHADOW)).replace('MATSFLAG', hex(boss_port.FLAG)).replace('SHADOWREC', hex(boss_port.SHADOW)).replace('CELL_TOP', hex(cell_top)).replace('DIRTY_BOTTOM', hex(dirty_bottom)).replace('#ARROW', f'#{ARROW}')
+    body = SRC.replace('RINGSHEET', hex(pink_sweets.TALK_SHEET + 2)).replace('RINGFRAMES', ', '.join('1, 0x%x, 0xf8f8, 0x0f0f, 0' % (168 << 8 | 16 * i) for i in range(16)) + ''.join(', 1, 0x%x, 0xf8f8, 0x0f0f, 0' % (184 << 8 | 16 * i) for i in range(8))).replace('BLOBSRC', hex(0x80000000 | pink_sweets.BLOB_ROM)).replace('BLOBDST', hex(BOSS['org'])).replace('BLOBLONGS', str(BOSS['longs'])).replace('BLOBLOAD', hex(BOSS['load'])).replace('BOSSRAMN', str((boss_port.RES - boss_port.SHADOW) // 4)).replace('BOSSRAM', hex(boss_port.SHADOW)).replace('MATSFLAG', hex(boss_port.FLAG)).replace('SHADOWREC', hex(boss_port.SHADOW)).replace('CELL_TOP', hex(cell_top)).replace('DIRTY_BOTTOM', hex(dirty_bottom)).replace('#ARROW', f'#{ARROW}')
     body = (body.replace('TALKING', hex(BOSS['talking'])).replace('TALKROWS', str(len(BOSS['talk'])))
             .replace('TALKSHEETS', ', '.join(hex(pink_sweets.TALK_SHEET + i) for i in range(pink_sweets.TALK_SHEETS)))
             .replace('SHIELDSHEETS', ', '.join(hex(v) for v in (pink_sweets.BALL_SHEET, pink_sweets.BALL_SHEET + 1, *range(pink_sweets.ROSE_SHEET, pink_sweets.ROSE_SHEET + 7), 0)))

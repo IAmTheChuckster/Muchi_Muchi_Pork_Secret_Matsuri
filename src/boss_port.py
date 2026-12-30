@@ -28,18 +28,19 @@ ORG3A, ORG3B = 0x0c7e6ff0, 0x0c7e1400
 
 # per boss: routines (table builder, spawn, destroyed, update), parts, sheet list, its own data ranges, enemy records it
 # uses, sheet numbers here (first; portrait: ring, ring, cracked glass, person), the two sprites of its portrait
+# 'hush': the music stops the moment its portrait shows (the last Pink Sweets boss of each stage)
 # 'limits': (main part, phase, frames, main health parts) for the timer and health bar, 'clock': where that part counts them
 BOSSES = [
-    dict(name='stage 1 robot', limits=[(1,1,3600,[1]),(1,3,5400,[1])], keep=[0x0c453ab0], voice=0xB6, org=AREA[0], type=0x39, roots=[0x0c0a4710, 0x0c0a4b70, 0x0c0a4d40, 0x0c0a55b0], parts=0x0c118810, sheets=0x0c117644,
+    dict(name='stage 1 robot', hush=1, limits=[(1,1,3600,[1]),(1,3,5400,[1])], keep=[0x0c453ab0], voice=0xB6, org=AREA[0], type=0x39, roots=[0x0c0a4710, 0x0c0a4b70, 0x0c0a4d40, 0x0c0a55b0], parts=0x0c118810, sheets=0x0c117644,
          data=[[0x0c0f6d60, 0x0c0f6fe0], [0x0c117600, 0x0c118c00], [0x0c316790, 0x0c317ae0]], slots=11, first=0x64c, pic=[0x660, 0x661, 0x662, 0x663],
          person=[0x0c2f8800, 0x0c2f880a], layer=None, boom=None, mirror=0),
-    dict(name='stage 2 tank', clock=0x58, limits=[(0,1,8100,[0]),(0,3,7200,[0])], keep=[0x0c453ab0], voice=0xB7, org=AREA[1], type=0x54, roots=[0x0c0a6b40, 0x0c0a71a0, 0x0c0a73b0, 0x0c0a7d90], parts=0x0c1191e4, sheets=0x0c118b34,
+    dict(name='stage 2 tank', hush=1, clock=0x58, limits=[(0,1,8100,[0]),(0,3,7200,[0])], keep=[0x0c453ab0], voice=0xB7, org=AREA[1], type=0x54, roots=[0x0c0a6b40, 0x0c0a71a0, 0x0c0a73b0, 0x0c0a7d90], parts=0x0c1191e4, sheets=0x0c118b34,
          data=[[0x0c0f6dc0, 0x0c0f6f00], [0x0c118b30, 0x0c1199c0], [0x0c317ae0, 0x0c31b1c0]], slots=31, first=0x664,
          pic=[0x660, 0x661, 0x662, 0x67f], person=[0x0c2f8814, 0x0c2f881e], layer=1, boom=0x0c0a81f8, mirror=0),
     dict(name='stage 3 first', limits=[(0,1,7200,[0]),(0,3,10800,[0])], voice=0xB8, org=ORG3A, type=0x2c, roots=[0x0c0b73b0, 0x0c0b7e60, 0x0c0b8040, 0x0c0b8e80], parts=0x0c11ffac, sheets=0x0c11f0a0,
          data=[[0x0c10cb80, 0x0c10cb90], [0x0c0f6d60, 0x0c0f6f00], [0x0c11f090, 0x0c120800], [0x0c32c670, 0x0c3302d0]], slots=0x28, first=0x680,
          pic=[0x660, 0x661, 0x662, 0x694, 0x6ab], laser=1, lasdelta=1, person=[0x0c2f8800, 0x0c2f880a], layer=None, boom=None, mirror=0x80000000),
-    dict(name='stage 3 second', limits=[(0,1,3600,[0]),(0,3,7200,[0]),(0,5,10800,[0])], voice=0xB9, org=ORG3B, etype=0x54, type=0x02, roots=[0x0c0aa6a0, 0x0c0ab120, 0x0c0ab320, 0x0c0abdb0], parts=0x0c11a018, sheets=0x0c1199b6,
+    dict(name='stage 3 second', hush=1, rings=1, limits=[(0,1,3600,[0]),(0,3,7200,[0]),(0,5,10800,[0])], voice=0xB9, org=ORG3B, etype=0x54, type=0x02, roots=[0x0c0aa6a0, 0x0c0ab120, 0x0c0ab320, 0x0c0abdb0], parts=0x0c11a018, sheets=0x0c1199b6,
          data=[[0x0c0f6d60, 0x0c0f6fe0], [0x0c1199b0, 0x0c11ab40], [0x0c31b240, 0x0c3225a0]], slots=0x42, first=0x695,
          pic=[0x660, 0x661, 0x662, 0x694, 0x6ab], who=5, laser=1, lasparts=(5,0x28), killroot=1, person=[0x0c2f8800, 0x0c2f880a], layer=None, boom=None, mirror=0x80000000, waits=1),
     # stage 4: each launches an enemy of its own that this game doesn't have ('extra'), the missile pair and the bursting rocket
@@ -49,7 +50,7 @@ BOSSES = [
          pic=[0x660, 0x661, 0x662, 0x67f, 0x694], who=4, laser=1, lasdelta=1, person=[0x0c2f8800, 0x0c2f880a], layer=None, boom=None, mirror=0,
          extras=[dict(type=0x4c, roots=[0x0c0c73d0, 0x0c0c6e70, 0x0c0c7580], parts=0x0c1249dc, nparts=6, sheets=0x0c12494a,
                     data=[[0x0c124940, 0x0c124a60], [0x0c339d20, 0x0c33a300]], nums={0xf5: 0x6c6, 0xf6: 0x6c7, 0x12f: 0x6c8, 0x130: 0x6c9, 0x131: 0x6ca, 0x132: 0x6cb})]),
-    dict(name='stage 4 second', limits=[(0,1,3600,[0]),(0,3,7200,[0]),(0,5,10800,[0])], voice=0xBB, org=AREA[0], gaps=[(0x0c7eccf0, 0x0c7f0b60), (0x0c7f1540, 0x0c7f3640), (0x0c7f3fb0, 0x0c7fa000)], etype=0x52, type=0x27,
+    dict(name='stage 4 second', hush=1, limits=[(0,1,3600,[0]),(0,3,7200,[0]),(0,5,10800,[0])], voice=0xBB, org=AREA[0], gaps=[(0x0c7eccf0, 0x0c7f0b60), (0x0c7f1540, 0x0c7f3640), (0x0c7f3fb0, 0x0c7fa000)], etype=0x52, type=0x27,
          roots=[0x0c0ae830, 0x0c0af460, 0x0c0af650, 0x0c0b02d0], parts=0x0c11c82c, sheets=0x0c11ab28,
          data=[[0x0c0f6d60, 0x0c0f6fe0], [0x0c11ab20, 0x0c11ce80], [0x0c3225a0, 0x0c327ac0],
                [0x0c12a670, 0x0c12a970], [0x0c354d20, 0x0c357890], [0x0c631060, 0x0c631970]], frames=[0x0c631060, 0x0c631970], slots=0x1c, first=0x6cc,     # the last three: the shell it holds and fires
@@ -59,11 +60,11 @@ BOSSES = [
                     data=[[0x0c12ac78, 0x0c12acb0], [0x0c358500, 0x0c3586b0]], nums={}),
                  dict(type=0x2b, roots=[None, 0x0c0db000, 0x0c0db3f0], parts=0x0c12a844, nparts=18, sheets=0x0c12a67e, data=[], nums={n: 0x714+n-0x118 for n in range(0x118, 0x11e)})]),
     # stage 5: launches homing missiles (04) and a five-part enemy in two colours (19, 1A); its bombs are this game's own enemy 01
-    dict(name='stage 5', limits=[(4,1,10800,[4]),(4,3,3600,[4]),(-2,1,7200,[0,1,2]),(-2,3,10800,[0,1,2])], voice=0xBD, org=AREA[0], gaps=[(0x0c7e5b60, 0x0c7e5d20), (0x0c7e8330, 0x0c7e9100), (0x0c7ed9d0, 0x0c7edc00), (0x0c7f3080, 0x0c7f8ae0), (0x0c7f9450, 0x0c7fa000),
-         (0x8c7efba0, 0x8c7f0b50), (0x8c7f1560, 0x8c7f3080)], type=0x24,     # (gaps in both mirrors: each block runs where it fits)
+    dict(name='stage 5', limits=[(4,1,10800,[4]),(4,3,3600,[4]),(-2,1,7200,[0,1,2]),(-2,3,10800,[0,1,2])], voice=0xBD, org=AREA[0], gaps=[(0x0c7e5b60, 0x0c7e5d20), (0x0c7e8330, 0x0c7e9100), (0x0c7ed9d0, 0x0c7edc00), (0x0c7f3080, 0x0c7f8ae0), (0x0c7f9460, 0x0c7fa000),
+         (0x8c7efba0, 0x8c7f0b50), (0x8c7f15f0, 0x8c7f3080)], type=0x24,     # (gaps in both mirrors: each block runs where it fits)
          roots=[0x0c0bb770, 0x0c0bc220, 0x0c0bc420, 0x0c0bd2d0], parts=0x0c121a98, sheets=0x0c1207e8, nums={0x1cb: 0x6e2},
          data=[[0x0c10cb80, 0x0c10cb90], [0x0c0f6d60, 0x0c0f6fe0], [0x0c0f73e0, 0x0c0f7600], [0x0c1207e0, 0x0c1222c0], [0x0c3302d0, 0x0c334880]], slots=0x30, first=0x6e3,
-         pic=[0x660, 0x661, 0x662, 0x67f, 0x6ab], who=5, laser=1, lasdelta=1, person=[0x0c2f8814, 0x0c2f881e], layer=None, boom=None, mirror=0, adplen=0xe00, bigfirst=1, yells=[0x65, 0x6c, 0x68], frames=[0x0c631060, 0x0c631970],
+         pic=[0x660, 0x661, 0x662, 0x67f, 0x6ab], who=5, laser=1, lasdelta=1, person=[0x0c2f8814, 0x0c2f881e], layer=None, boom=None, mirror=0, adplen=0xe00, bigfirst=1, hush=1, yells=[0x65, 0x6c, 0x68], frames=[0x0c631060, 0x0c631970],
          extras=[dict(type=0x04, roots=[0x0c0da250, 0x0c0da550, 0x0c0871a0], parts=0x0c12a584, nparts=5, sheets=0x0c12a57e,
                       data=[[0x0c12a570, 0x0c12a5e0], [0x0c352460, 0x0c3545e0]], nums={0xd0: 0x703}),
                  dict(type=0x19, roots=[0x0c09a030, 0x0c099ae0, 0x0c09a1e0], parts=0x0c115594, nparts=5, sheets=0x0c115290,
@@ -347,6 +348,80 @@ exf{i}:
 '''
     exnew=expush.replace('exp','exn')
     bombrun='  bsr bombs\n  nop\n' if c['type']==0x24 else ''
+    # the last boss: his music stops dead (the game's own stop, channel 0) as he is destroyed, so his last words are heard without it
+    ringcode=''
+    if c.get('rings'):      # Pink Sweets' ring bullets and plasma balls: this game has neither (its own bullet 4 is a brown needle). They start as that
+        # bullet (flash, flight, cancelling) and get a routine that shows their own pictures (ringupd, plasupd in build.py), by way of the
+        # game's bullet code: bguard and Fever's clean-up only know that
+        REPL[0x0c0eacb0]='rings'; REPL[0x0c0ea820]='plasma'
+        ringcode='''rings:                     ; x, y, angle, speed, list
+  mov.l r14,@-r15
+  mov.l r13,@-r15
+  mov.l r12,@-r15
+  mov.l r11,@-r15
+  mov.l r10,@-r15
+  mov.l r9,@-r15
+  mov.l r8,@-r15
+  sts.l pr,@-r15
+  mov.l RGU,r14
+  mov r4,r8
+  mov r5,r9
+  mov r6,r10
+  mov r7,r11
+  bra rg1
+  mov.l @(32,r15),r12
+plasma:                    ; kind, x, y, angle, speed, list
+  mov.l r14,@-r15
+  mov.l r13,@-r15
+  mov.l r12,@-r15
+  mov.l r11,@-r15
+  mov.l r10,@-r15
+  mov.l r9,@-r15
+  mov.l r8,@-r15
+  sts.l pr,@-r15
+  mov.l PLU,r14
+  mov r5,r8
+  mov r6,r9
+  mov r7,r10
+  mov.l @(32,r15),r11
+  mov.l @(36,r15),r12
+rg1:
+  mov.w @r12+,r13
+rg2:
+  mov.w @r12+,r6
+  add r10,r6
+  exts.w r6,r6
+  mov r8,r4
+  mov r9,r5
+  mov r11,r7
+  mov.l RGM,r0
+  jsr @r0
+  nop
+  tst r0,r0
+  bt rg3
+  mov.l RGL,r1
+  mov.l @r1,r1
+  mov.l r14,@(4,r1)
+rg3:
+  dt r13
+  bf rg2
+  lds.l @r15+,pr
+  mov.l @r15+,r8
+  mov.l @r15+,r9
+  mov.l @r15+,r10
+  mov.l @r15+,r11
+  mov.l @r15+,r12
+  mov.l @r15+,r13
+  mov.l @r15+,r14
+  rts
+  mov #1,r0
+  .align 4
+RGL: .long 0x0C63FCF8        ; the bullet just made
+RGM: .long 0x0C0D4AC0
+RGU: .long 0x0C0D4A84
+PLU: .long 0x0C0D48D4
+'''
+    hush='  mov.l pHSH,r0\n  jsr @r0\n  mov #0,r4\n' if c.get('hush') else ''; hushp='pHSH: .long 0x0C05FED8\n' if hush else ''
     if exrun: exrun+='exrz:\n'
     # a dying part may take the protection (20000000) off the main body: carry that over, or the next pull puts it back
     killroot='''  mov.l PAR,r1
@@ -1396,7 +1471,7 @@ partdie:
   .align 4
 SH2S: .long 0x0C0D3340
 SH4: .long 0x0C0D4AC0
-PDX: .long 0x0C0854E0
+{ringcode}PDX: .long 0x0C0854E0
 shotscr:
   mov.l SHC,r3
   bra shot
@@ -1450,7 +1525,7 @@ portrait:
   mov.l pGON,r1
   mov #1,r0
   mov.l r0,@r1
-  mov.l pRDY,r0
+{hush}  mov.l pRDY,r0
   jsr @r0
   mov #0x2e,r4
   tst r0,r0
@@ -1533,7 +1608,7 @@ pCAN: .long 0x0C086FD0
 pSHW: .long 0x0C515C38
 pCNF: .long 0x40000000
 pGON: .long 0x0C51090C
-pRDY: .long 0x0C06C220
+{hushp}pRDY: .long 0x0C06C220
 pCLM: .long 0x0C080E30
 pLST: .long 0x0C4C24EC
 pROW: .long picrows

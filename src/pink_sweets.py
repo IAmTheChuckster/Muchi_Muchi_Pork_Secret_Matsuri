@@ -18,18 +18,20 @@ PS_SHEETS = ([48381632 + 131092 * i for i in range(20)] + [121662060, 121793152,
                *range(0x1fa, 0x21a), 0xd0, *range(0x11f, 0x12f),     # stage 4 bosses (with the first one's missiles), stage 5 boss, its missiles and five-part enemy
                *range(0x118, 0x11e),     # the blast of the second stage 4 boss's bombs
                *range(0x5d, 0x64),     # the players' shield: its rose
-               0xae, 0xaf, *range(0xb0, 0xb6), *range(0x49, 0x4e), 1]])   # the shield's ball (five) and its meter (last); before them what the bosses say, as text (Japanese AE-B1, English B2-B5), and their small portraits (on B1)
-PS_SHEETS_CRC = 0x747C9FB6
+               0xae, 0xaf, *range(0xb0, 0xb6), *range(0x49, 0x4e), 1, 0xc5]])   # the ring bullets (last), the shield's meter and its ball (five); before them what the bosses say, as text (Japanese AE-B1, English B2-B5), and their small portraits (on B1)
+PS_SHEETS_CRC = 0xE349B1C9
 PS_TABLE_ROUTINES = [0x0C0A4710, 0x0C0A6B40, 0x0C094700, 0x0C0B73B0, 0x0C0AA6A0, 0x0C0B31F0, 0x0C0C73D0, 0x0C0AE830, 0x0C0DBD70, 0x0C0DAE60, 0x0C0BB770, 0x0C0DA250, 0x0C09A030]    # build the sprite tables: robot, tank, portraits, stage 3 bosses
 U2_SIZE = 0x8400000
 U2_ORIG_CRC = 0x1EE961B8
 FIRST_SHEET = 0x64C
-TALK_SHEET = FIRST_SHEET + len(PS_SHEETS) - 14    # what the bosses say, and the shield's ball: the last 14 sheets become one per stage and two (picture memory is tight)
+TEXT_SHEETS = 15
+TALK_SHEET = FIRST_SHEET + len(PS_SHEETS) - TEXT_SHEETS    # what the bosses say, and the shield's ball: the last 15 sheets become one per stage and two (picture memory is tight)
 TALK_SHEETS = 7
 BALL_SHEET = TALK_SHEET + 5     # 16 frames of the full ball; 16 of the growing one, with the meter between them (empty at column 56, full at 64)
 ROSE_SHEET = TALK_SHEET - 7
 # cut-outs: sheet (of the 8), row, column, rows, columns -> sheet (of the 5), row, column. Text: 12 columns (the screen is turned); portraits: 32
-TALK_COPIES = [7, 0, 244, 256, 12, 0, 0, 0, 2, 0, 4, 256, 12, 0, 0, 12, 2, 0, 16, 256, 12, 0, 0, 24, 6, 0, 52, 256, 12, 0, 0, 36,
+TALK_COPIES = [14, 0, 152, 256, 16, 2, 0, 168, 14, 0, 184, 128, 16, 2, 0, 184,     # the second stage 3 boss's ring bullets (16 frames) and plasma balls (8)
+               7, 0, 244, 256, 12, 0, 0, 0, 2, 0, 4, 256, 12, 0, 0, 12, 2, 0, 16, 256, 12, 0, 0, 24, 6, 0, 52, 256, 12, 0, 0, 36,
                6, 0, 16, 256, 12, 0, 0, 48, 3, 0, 244, 256, 12, 0, 0, 60, 2, 0, 40, 240, 12, 0, 0, 72, 2, 0, 52, 240, 12, 0, 0, 84,
                6, 0, 4, 208, 12, 0, 0, 96, 6, 0, 40, 128, 12, 0, 0, 108, 3, 0, 0, 32, 32, 0, 0, 224, 5, 0, 124, 256, 12, 1, 0, 0,
                1, 0, 112, 256, 12, 1, 0, 12, 5, 0, 112, 256, 12, 1, 0, 24, 1, 0, 124, 216, 12, 1, 0, 36, 1, 0, 136, 208, 12, 1, 0, 48,
@@ -57,7 +59,7 @@ TALK_COPIES = [7, 0, 244, 256, 12, 0, 0, 0, 2, 0, 4, 256, 12, 0, 0, 12, 2, 0, 16
                8, 48, 168, 16, 16, 6, 24, 24, 8, 72, 232, 24, 24, 6, 84, 20, 8, 96, 208, 24, 24, 6, 148, 20, 8, 168, 208, 24, 24, 6, 212, 20, 8, 192, 184, 24, 24, 6, 20, 84, 8, 224, 128, 32, 32, 6, 80, 80, 8, 64, 96, 32, 32, 6, 144, 80, 8, 160, 64, 32, 32, 6, 208, 80,
                8, 0, 32, 32, 32, 6, 16, 144, 9, 120, 216, 40, 40, 6, 76, 140, 9, 80, 136, 40, 40, 6, 140, 140, 9, 200, 136, 40, 40, 6, 204, 140, 9, 160, 56, 40, 40, 6, 12, 204, 10, 192, 208, 48, 48, 6, 72, 200, 10, 96, 160, 48, 48, 6, 136, 200, 10, 144, 64, 48, 48, 6, 200, 200,
                13, 232, 200, 8, 8, 6, 0, 56, 13, 64, 56, 8, 8, 6, 8, 56, 13, 64, 48, 8, 8, 6, 16, 56, 13, 64, 40, 8, 8, 6, 24, 56, 13, 64, 32, 8, 8, 6, 32, 56, 13, 64, 24, 8, 8, 6, 40, 56, 13, 64, 16, 8, 8, 6, 48, 56, 13, 64, 8, 8, 8, 6, 56, 56, 13, 64, 0, 8, 8, 6, 64, 56, 13, 232, 192, 8, 8, 6, 72, 56, 13, 232, 200, 8, 8, 6, 0, 64, 13, 128, 56, 8, 8, 6, 8, 64, 13, 128, 48, 8, 8, 6, 16, 64, 13, 128, 40, 8, 8, 6, 24, 64, 13, 128, 32, 8, 8, 6, 32, 64, 13, 128, 24, 8, 8, 6, 40, 64, 13, 128, 16, 8, 8, 6, 48, 64, 13, 128, 8, 8, 8, 6, 56, 64, 13, 128, 0, 8, 8, 6, 64, 64, 13, 232, 192, 8, 8, 6, 72, 64]
-SHEET_COUNT = len(PS_SHEETS) - 14 + TALK_SHEETS
+SHEET_COUNT = len(PS_SHEETS) - TEXT_SHEETS + TALK_SHEETS
 U2_BLOCK = 0x21000
 U2_FIRST_BLOCK = 499
 BLOB_ROM = 0x100000     # where the finished boss code is kept in u4
@@ -312,7 +314,7 @@ def cut_sheets(u2):
         c = zlib.crc32(x, c)
     if c != PS_SHEETS_CRC:
         raise ValueError('the Pink Sweets artwork is not the expected one')
-    text, s = s[-14:], s[:-14]
+    text, s = s[-TEXT_SHEETS:], s[:-TEXT_SHEETS]
     new = [bytearray(text[0][:16] + bytes(PS_SHEET_LEN - 20) + text[0][-4:]) for _ in range(TALK_SHEETS)]
     for i in range(0, len(TALK_COPIES), 8):
         a, y, x, h, w, b, v, u = TALK_COPIES[i:i + 8]

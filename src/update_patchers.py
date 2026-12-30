@@ -98,8 +98,11 @@ h = re.sub(r'build \d+', 'build %s' % build, h)
 h = re.sub(r'\[0x1C4, "[^"]*"\]', '[0x1C4, "%s"]' % b1, h)
 h = re.sub(r'\[0x1F0000, "[^"]*"\]', '[0x1F0000, "%s"]' % b2, h)
 h = set_date(h)
+if 'TEXT_SHEETS' not in h:        # pages before build 103 had the number written out
+    h = h.replace('const TALK_COPIES = [', 'const TEXT_SHEETS = 0, TALK_COPIES = [').replace('all.slice(-14)', 'all.slice(-TEXT_SHEETS)').replace('all.slice(0, -14)', 'all.slice(0, -TEXT_SHEETS)').replace('the last 14 sheets hold', 'the last sheets hold').replace('its meter (two sheets)', 'its meter (two sheets); the ring bullets go to the one of stage 3')
 # the page's own copies of pink_sweets.py's constants
-for a, b in ((r'PINK_SHEETS = \[[^\]]*\]', 'PINK_SHEETS = [%s]' % ', '.join(map(str, pink_sweets.PS_SHEETS))),
+for a, b in ((r'TEXT_SHEETS = \d+', 'TEXT_SHEETS = %d' % pink_sweets.TEXT_SHEETS),
+             (r'PINK_SHEETS = \[[^\]]*\]', 'PINK_SHEETS = [%s]' % ', '.join(map(str, pink_sweets.PS_SHEETS))),
              (r'PINK_CRC = 0x[0-9a-f]+', 'PINK_CRC = 0x%08x' % pink_sweets.PS_SHEETS_CRC),
              (r'TALK_COPIES = \[[^\]]*\], TALK_SHEETS = \d+', 'TALK_COPIES = [%s], TALK_SHEETS = %d' % (', '.join(map(str, pink_sweets.TALK_COPIES)), pink_sweets.TALK_SHEETS)),
              (r'PS_TABLE_ROUTINES = \[[^\]]*\]', 'PS_TABLE_ROUTINES = [%s]' % ', '.join('0x%08x' % x for x in pink_sweets.PS_TABLE_ROUTINES)),
